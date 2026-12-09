@@ -209,7 +209,7 @@ def inventory_policy(sku: str | None = None, service_level: float = 0.95,
     if only_needing_order:
         rows = [r for r in rows if r["needs_order"]]
     # תשובה מקוצרת לכל הפריטים, כדי לא להעמיס על המודל
-    keep = ["sku", "name", "on_hand", "on_order", "reorder_point", "eoq",
+    keep = ["sku", "name", "unit", "on_hand", "on_order", "reorder_point", "eoq",
             "needs_order", "recommended_qty", "reliable", "notes"]
     rows = [{k: r[k] for k in keep} for r in rows]
     return {

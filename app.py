@@ -29,7 +29,7 @@ code, pre, [data-testid="stJson"], [data-testid="stJson"] * { direction: ltr !im
 
 COL_HE = {
     "sku": "מק\"ט", "name": "פריט", "unit": "יחידה", "on_hand": "במלאי", "on_order": "בהזמנה",
-    "reorder_point": "נקודת הזמנה (ROP)", "eoq": "EOQ", "safety_stock": "מלאי ביטחון",
+    "reorder_point": "נקודת הזמנה (ROP)", "eoq": "כמות הזמנה כלכלית (EOQ)", "safety_stock": "מלאי ביטחון",
     "needs_order": "צריך להזמין", "recommended_qty": "כמות מומלצת", "reliable": "הערכה אמינה",
     "notes": "הערות", "mean_daily_demand": "ביקוש יומי ממוצע", "std_daily_demand": "סטיית תקן",
     "lead_time_days": "זמן אספקה (ימים)", "inventory_position": "מלאי + בהזמנה",
@@ -59,6 +59,9 @@ def new_chat():
 
 def to_df(rows):
     df = pd.DataFrame(rows)
+    if "unit" in df and "name" in df:  # היחידה נכנסת לשם הפריט, למשל "מזרק 5 מ"ל (קופסה 100)"
+        df["name"] = [n if u == "יחידה" else f"{n} ({u})" for n, u in zip(df["name"], df["unit"])]
+        df = df.drop(columns="unit")
     # פחות עמודות = הטבלה נכנסת לרוחב המסך בלי גלילה
     if "recommended_qty" in df and "eoq" in df and len(df) > 1:
         df = df.drop(columns="eoq")
