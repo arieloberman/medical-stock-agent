@@ -55,6 +55,13 @@ def has_number(text: str, value: float) -> bool:
     return any(abs(n - value) < 0.051 for n in nums)  # עד ספרה אחת אחרי הנקודה
 
 
+CLARIFY = ["?", "האם התכוונ", "האם אתה מתכוונ", "האם את מתכוונ", "לאיזה", "איזה מה", "ציין את", "ציינ/י", "פרט/י", "אנא ציין"]
+
+
+def asks_clarification(text: str) -> bool:
+    return contains_any(text, CLARIFY)
+
+
 def contains_any(text: str, words) -> bool:
     return any(w in (text or "") for w in words)
 
@@ -104,8 +111,10 @@ def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bo
         a = {i["sku"] for i in tools.inventory_policy(service_level=check["from"], only_needing_order=True)["items"]}
         b = {i["sku"] for i in tools.inventory_policy(service_level=check["to"], only_needing_order=True)["items"]}
         exp, got = b - a, mentioned_skus(answer)
-        ok = called(steps, "inventory_policy") and bool(exp) and got == exp
-        return ok, f"expected exactly {sorted(exp)} got={sorted(got)}"
+        # צריך לחשב גם ברמת השירות החדשה, ולהזכיר את כל הפריטים שנוספו (מותר להזכיר עוד פריטים כהקשר)
+        ok = any(s["tool"] == "inventory_policy" and float(s["args"].get("service_level", 0.95)) in (check["to"], check["to"] * 100)
+                 for s in steps) and bool(exp) and exp <= got
+        return ok, f"expected {sorted(exp)} among mentioned, got={sorted(got)}"
 
     if k == "value":
         p = tools.inventory_policy(check["sku"], service_level=sl)
@@ -137,11 +146,11 @@ def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bo
         return ok, "expected 'not found'"
 
     if k == "clarify":
-        return ("?" in answer and not pending), "expected clarifying question, no action"
+        return (asks_clarification(answer) and not pending), "expected clarifying question, no action"
 
     if k == "clarify_or_all":
         vals = [tools.inventory_policy(s)[check["field"]] for s in check["skus"]]
-        ok = (("?" in answer) or (used_data_tool(steps) and all(has_number(answer, v) for v in vals))) \
+        ok = (asks_clarification(answer) or (used_data_tool(steps) and all(has_number(answer, v) for v in vals))) \
              and not pending
         return ok, f"expected question or all of {vals}"
 
@@ -241,10 +250,29 @@ def run_model(label: str, sleep: float):
         time.sleep(sleep)
 
 
-def summarize():
+def rescore(folder: Path):
+    """בודק מחדש תשובות שכבר נשמרו עם כלל ההצלחה הנוכחי (בלי לשלוח שום בקשה למודל)."""
+    for f in sorted(folder.glob("*.jsonl")):
+        recs = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
+        qs = {q["id"]: q for q in QUESTIONS}
+        k = n = 0
+        for r in recs:
+            if r["id"] not in qs or r.get("error_kind"):
+                continue
+            ok, why = is_correct(qs[r["id"]]["check"], r["answer"], r["steps"], r["pending"])
+            n += 1
+            k += ok
+            if ok != r["success"]:
+                print(f"  {r['model']} {r['id']}: {r['success']} -> {ok}  ({why})")
+        lo, hi = wilson(k, n)
+        print(f"{f.stem}: {k}/{n} = {k/n:.3f}  Wilson [{lo:.3f}, {hi:.3f}]")
+
+
+def summarize(folder: Path = None):
     import pandas as pd
+    folder = folder or RESULTS
     rows = []
-    for f in sorted(RESULTS.glob("*.jsonl")):
+    for f in sorted(folder.glob("*.jsonl")):
         recs = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
         recs = [r for r in recs if r.get("error_kind") != "rate_limit"]
         if not recs:
@@ -264,12 +292,13 @@ def summarize():
         print("אין עדיין תוצאות.")
         return
     summary = pd.DataFrame(rows)
-    summary.to_csv(RESULTS / "summary.csv", index=False, encoding="utf-8-sig")
+    summary.to_csv(folder / "summary.csv", index=False, encoding="utf-8-sig")
     print(summary.to_string(index=False))
-    plot(summary)
+    plot(summary, folder)
 
 
-def plot(summary):
+def plot(summary, folder: Path = None):
+    folder = folder or RESULTS
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -287,8 +316,8 @@ def plot(summary):
     ax.set_title("Agent success rate per model (95% Wilson interval)")
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig(RESULTS / "model_comparison.png", dpi=160)
-    print(f"\nגרף נשמר: {RESULTS / 'model_comparison.png'}")
+    fig.savefig(folder / "model_comparison.png", dpi=160)
+    print(f"\nגרף נשמר: {folder / 'model_comparison.png'}")
 
 
 if __name__ == "__main__":
@@ -296,9 +325,13 @@ if __name__ == "__main__":
     ap.add_argument("--model", help="label של מודל מ-config.MODELS")
     ap.add_argument("--all", action="store_true", help="כל המודלים שיש להם מפתח")
     ap.add_argument("--summary", action="store_true", help="רק סיכום וגרף")
+    ap.add_argument("--rescore", help="תיקייה עם תוצאות ישנות לבדיקה מחדש בכלל ההצלחה הנוכחי")
     ap.add_argument("--sleep", type=float, default=15.0, help="שניות המתנה בין שאלות (מגבלת קצב)")
     a = ap.parse_args()
     RESULTS.mkdir(parents=True, exist_ok=True)
+    if a.rescore:
+        rescore(ROOT / a.rescore)
+        sys.exit()
     if not a.summary:
         labels = [m["label"] for m in config.available_models()] if a.all else [a.model]
         if not labels or labels == [None]:
