@@ -15,10 +15,15 @@ st.set_page_config(page_title="סוכן מלאי ציוד רפואי", page_icon
 # ---------- עברית: מימין לשמאל ----------
 st.markdown("""
 <style>
-.stApp, .stMarkdown, .stChatMessage, .stTextInput, .stSelectbox, .stRadio,
-[data-testid="stSidebar"], [data-testid="stExpander"], .stAlert, .stTabs, .stButton { direction: rtl; text-align: right; }
+.stApp, [data-testid="stSidebar"], [data-testid="stMain"] { direction: rtl; }
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp p, .stApp li, .stApp label,
+[data-testid="stHeading"], [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"],
+[data-testid="stMetric"], [data-testid="stExpander"] summary, .stAlert, .stChatMessage {
+    direction: rtl; text-align: right; }
+[data-baseweb="tab-list"] { direction: rtl; }
 [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
-code, pre { direction: ltr; text-align: left; }
+/* קוד ו-JSON נשארים משמאל לימין, אחרת הסוגריים מתהפכים */
+code, pre, [data-testid="stJson"], [data-testid="stJson"] * { direction: ltr !important; text-align: left !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -31,13 +36,14 @@ COL_HE = {
     "days_with_data": "ימי היסטוריה", "total_demand": "סך ביקוש",
 }
 
-EXAMPLES = [
-    "מה צריך להזמין היום?",
-    "מה נקודת ההזמנה של סט עירוי?",
-    "כמה מזרקי אינסולין צריך להזמין?",
-    "האם צריך להזמין סד צוואר?",
-    "צור טיוטת הזמנה לסט עירוי בכמות המומלצת",
-]
+# תווית קצרה לכפתור -> השאלה המלאה שנשלחת לסוכן
+EXAMPLES = {
+    "מה להזמין היום?": "מה צריך להזמין היום?",
+    "נקודת הזמנה: סט עירוי": "מה נקודת ההזמנה של סט עירוי?",
+    "מזרקי אינסולין": "כמה מזרקי אינסולין צריך להזמין?",
+    "להזמין סד צוואר?": "האם צריך להזמין סד צוואר?",
+    "טיוטה: סט עירוי": "צור טיוטת הזמנה לסט עירוי בכמות המומלצת",
+}
 
 # ---------- מצב ----------
 if "messages" not in st.session_state:
@@ -53,12 +59,39 @@ def new_chat():
 
 def to_df(rows):
     df = pd.DataFrame(rows)
+    # פחות עמודות = הטבלה נכנסת לרוחב המסך בלי גלילה
+    if "recommended_qty" in df and "eoq" in df and len(df) > 1:
+        df = df.drop(columns="eoq")
+    if "needs_order" in df and df["needs_order"].nunique() == 1 and len(df) > 1:
+        df = df.drop(columns="needs_order")
+    if "reliable" in df and df["reliable"].all() and len(df) > 1:
+        df = df.drop(columns="reliable")
     if "notes" in df:
         df["notes"] = df["notes"].map(lambda v: " ".join(v) if isinstance(v, list) else (v or ""))
     for c in ("needs_order", "reliable"):
         if c in df:
             df[c] = df[c].map({True: "כן", False: "לא"})
-    return df.rename(columns=COL_HE)
+    df = df.rename(columns=COL_HE)
+    if len(df) == 1:  # פריט אחד: טבלה אנכית של שדה וערך, כדי שלא תצא מרוחב המסך
+        df = pd.DataFrame({"שדה": df.columns, "ערך": [str(v) for v in df.iloc[0]]})
+    return rtl_cols(df)
+
+
+def rtl_cols(df):
+    """טבלאות של Streamlit נמתחות משמאל לימין; הופכים את סדר העמודות כדי שהעמודה הראשונה תהיה מימין."""
+    return df[df.columns[::-1]]
+
+
+def rtl_fig(fig):
+    """גרף מימין לשמאל: ציר הזמן מתחיל מימין, ציר Y בצד ימין, כותרת ומקרא מימין."""
+    fig.update_layout(
+        title=dict(x=1, xanchor="right"),
+        legend=dict(orientation="h", x=1, xanchor="right", y=-0.25),
+        xaxis=dict(autorange="reversed"),
+        yaxis=dict(side="right"),
+        margin=dict(l=20, r=60),
+    )
+    return fig
 
 
 def result_table(steps):
@@ -104,8 +137,8 @@ tab_chat, tab_order, tab_item, tab_req = st.tabs(
 # ---------- לשונית שיחה ----------
 with tab_chat:
     cols = st.columns(len(EXAMPLES))
-    for c, q in zip(cols, EXAMPLES):
-        if c.button(q, width='stretch'):
+    for c, (label, q) in zip(cols, EXAMPLES.items()):
+        if c.button(label, width='stretch', help=q):
             st.session_state.pending_q = q
 
     for i, m in enumerate(st.session_state.messages):
@@ -173,19 +206,25 @@ with tab_order:
         st.success("אין פריטים שצריך להזמין.")
     else:
         df = pd.DataFrame(pol["items"])
-        df["reason"] = df.apply(lambda r: f"מלאי+בהזמנה {r.on_hand + r.on_order} ≤ ROP {r.reorder_point}", axis=1)
+        df["reason"] = df.apply(lambda r: f"מלאי+בהזמנה ({r.on_hand + r.on_order}) לא מעל נקודת ההזמנה ({r.reorder_point})", axis=1)
         df["notes"] = df["notes"].map(lambda v: " ".join(v))
         df.insert(0, "בחר", df["reliable"])  # פריט לא אמין לא מסומן כברירת מחדל
+        reasons = dict(zip(df.sku, df.reason))  # הנימוק נשמר בטיוטה, לא מוצג (חוסך רוחב)
         view = df[["בחר", "sku", "name", "on_hand", "on_order", "reorder_point",
-                   "recommended_qty", "reason", "notes"]].rename(columns=COL_HE | {"reason": "נימוק"})
-        edited = st.data_editor(view, hide_index=True, width='stretch',
-                                disabled=[c for c in view.columns if c not in ("בחר", "כמות מומלצת")])
+                   "recommended_qty", "notes"]].rename(columns=COL_HE)
+        view = rtl_cols(view)
+        edited = st.data_editor(
+            view, hide_index=True, width='stretch',
+            disabled=[c for c in view.columns if c not in ("בחר", "כמות מומלצת")],
+            column_config={"הערות": st.column_config.TextColumn(width="medium"),
+                           "פריט": st.column_config.TextColumn(width="medium"),
+                           "בחר": st.column_config.CheckboxColumn(width="small")})
         st.caption("⚠️ פריטים עם מעט היסטוריה לא מסומנים כברירת מחדל. אפשר לשנות כמות לפני יצירה.")
         if st.button("📝 צור טיוטות הזמנה לשורות המסומנות", type="primary"):
             chosen = edited[edited["בחר"]]
             ok, failed = [], []
             for _, r in chosen.iterrows():
-                out = tools.draft_purchase_request(r["מק\"ט"], r["כמות מומלצת"], r["נימוק"])
+                out = tools.draft_purchase_request(r["מק\"ט"], r["כמות מומלצת"], reasons[r["מק\"ט"]])
                 if "error" in out:
                     failed.append(f"{r['מק"ט']}: {out['error']}")
                 else:
@@ -216,8 +255,8 @@ with tab_item:
     fig.add_bar(x=hist.date, y=hist.qty, name="ביקוש יומי", marker_color="#9db4c0")
     fig.add_scatter(x=hist.date, y=hist.qty.rolling(7, min_periods=1).mean(),
                     name="ממוצע נע 7 ימים", line=dict(color="#1f4e79", width=2))
-    fig.update_layout(title="ביקוש היסטורי", height=320, margin=dict(t=40, b=20),
-                      legend=dict(orientation="h"))
+    fig.update_layout(title="ביקוש היסטורי", height=320, margin=dict(t=40, b=20))
+    rtl_fig(fig)
     st.plotly_chart(fig, width='stretch')
 
     # תחזית מלאי פשוטה: ירידה בקצב הביקוש הממוצע, מול קו ROP.
@@ -234,11 +273,12 @@ with tab_item:
     else:
         fig2.add_scatter(x=days, y=proj, name="מלאי צפוי (אין הזמנה פתוחה)", line=dict(color="#1f4e79", width=2))
     fig2.add_hline(y=p["reorder_point"], line_dash="dash", line_color="#c0392b",
-                   annotation_text="ROP")
+                   annotation_text="נקודת הזמנה (ROP)", annotation_position="top left")
     fig2.add_hline(y=p["safety_stock"], line_dash="dot", line_color="#e67e22",
-                   annotation_text="מלאי ביטחון")
+                   annotation_text="מלאי ביטחון", annotation_position="top left")
     fig2.update_layout(title="מלאי מול נקודת ההזמנה (30 הימים הבאים)", xaxis_title="ימים מהיום",
-                       height=320, margin=dict(t=40, b=20), legend=dict(orientation="h"))
+                       height=320, margin=dict(t=40, b=20))
+    rtl_fig(fig2)
     st.plotly_chart(fig2, width='stretch')
 
 # ---------- לשונית טיוטות ----------
@@ -247,6 +287,11 @@ with tab_req:
     if reqs.empty:
         st.info("עדיין לא נרשמו טיוטות הזמנה.")
     else:
-        st.dataframe(reqs.iloc[::-1], hide_index=True, width='stretch')
+        show = reqs.iloc[::-1].copy()
+        show["created_at"] = pd.to_datetime(show["created_at"]).dt.strftime("%d.%m.%Y %H:%M")
+        show["status"] = show["status"].map({"draft": "טיוטה"}).fillna(show["status"])
+        show = show.rename(columns=COL_HE | {"request_id": "מס' בקשה", "created_at": "תאריך יצירה",
+                                             "qty": "כמות", "reason": "נימוק", "status": "סטטוס"})
+        st.dataframe(rtl_cols(show), hide_index=True, width='stretch')
         st.download_button("⬇️ הורדה כ-CSV", reqs.to_csv(index=False).encode("utf-8-sig"),
                            "purchase_requests.csv", "text/csv")
