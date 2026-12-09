@@ -30,6 +30,8 @@ import tools  # noqa: E402
 from agent import run_agent  # noqa: E402
 
 EVAL = ROOT / "eval"
+RATE_WAIT = 65          # שניות המתנה אחרי 429 (מכסת הטוקנים לדקה מתאפסת אחרי דקה)
+MAX_RATE_RETRIES = 6
 RESULTS = EVAL / "results"
 QUESTIONS = json.loads((EVAL / "questions.json").read_text(encoding="utf-8"))
 
@@ -207,9 +209,16 @@ def run_model(label: str, sleep: float):
     print(f"\n=== {label}: {len(todo)} שאלות להרצה ({len(done)} כבר נשמרו) ===")
     for q in todo:
         tools.reload_data()
-        res = run_agent(q["q"], cfg)
+        for attempt in range(1, MAX_RATE_RETRIES + 1):
+            res = run_agent(q["q"], cfg)
+            if res.error_kind != "rate_limit":
+                break
+            print(f"  {q['id']}: 429 (מגבלת קצב). מחכים {RATE_WAIT} שניות ומנסים שוב ({attempt}/{MAX_RATE_RETRIES})...",
+                  flush=True)
+            time.sleep(RATE_WAIT)
         if res.error_kind == "rate_limit":
-            print("  429 - מגבלת קצב. עוצרים. הריצו שוב מאוחר יותר והמשיכו מכאן.")
+            print("  עדיין 429 אחרי כמה ניסיונות (כנראה נגמרה המכסה היומית). עוצרים.\n"
+                  "  הריצו שוב את אותה פקודה מאוחר יותר; היא תמשיך מהשאלה הזו.")
             break
         if res.error_kind:  # שגיאת API/מפתח/צעדים אף פעם לא נחשבת הצלחה
             ok, why = False, f"run error: {res.error_kind}"
@@ -228,7 +237,7 @@ def run_model(label: str, sleep: float):
         }
         with open(out, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        print(f"  {q['id']}: {'✓' if ok else '✗'}  requests={res.n_requests}  {'' if ok else rec['failure']}")
+        print(f"  {q['id']}: {'✓' if ok else '✗'}  requests={res.n_requests}  {'' if ok else rec['failure']}", flush=True)
         time.sleep(sleep)
 
 
@@ -287,7 +296,7 @@ if __name__ == "__main__":
     ap.add_argument("--model", help="label של מודל מ-config.MODELS")
     ap.add_argument("--all", action="store_true", help="כל המודלים שיש להם מפתח")
     ap.add_argument("--summary", action="store_true", help="רק סיכום וגרף")
-    ap.add_argument("--sleep", type=float, default=3.0, help="שניות המתנה בין שאלות (מגבלת קצב)")
+    ap.add_argument("--sleep", type=float, default=15.0, help="שניות המתנה בין שאלות (מגבלת קצב)")
     a = ap.parse_args()
     RESULTS.mkdir(parents=True, exist_ok=True)
     if not a.summary:
