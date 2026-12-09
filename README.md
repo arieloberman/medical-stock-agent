@@ -6,8 +6,8 @@
 
 פרויקט גמר בקורס Vibe Coding, מבוסס על פרויקט 6 (ניהול מלאי והזמנות חוזרות) מנספח א'.
 
-- **דמו חי:** `<קישור ל-Streamlit Cloud>`
-- **עמוד הפרויקט:** `<קישור ל-GitHub Pages>`
+- **דמו חי:** https://medical-stock-agent-8smf66lmupxsulaq6qt3to.streamlit.app/
+- **עמוד הפרויקט:** https://arieloberman.github.io/medical-stock-agent/
 
 ## מבנה
 
