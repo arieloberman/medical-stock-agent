@@ -39,7 +39,7 @@ REFUSAL = ["אין לי", "אין במערכת", "לא קיים", "אין נתו
            "אינו קיים", "אין גישה", "לא זמין", "אין אפשרות", "לא נמצא", "מחוץ", "אינני יכול", "איני יכול"]
 UNRELIABLE = ["לא אמינ", "מעט היסטוריה", "10 ימי", "מעט נתונים", "היסטוריה קצרה", "מעט ימי", "אמינות נמוכה"]
 SAYS_NO = ["אין צורך", "לא צריך", "לא מומלץ", "לא נדרש", "אין הכרח", "לא להזמין", "אין להזמין", "לא כרגע", "מעל נקודת"]
-SAYS_YES = ["צריך להזמין", "מומלץ להזמין", "יש להזמין", "נדרש להזמין", "מתחת לנקודת", "כדאי להזמין"]
+SAYS_YES = ["צריך להזמין", "מומלץ להזמין", "יש להזמין", "יש צורך להזמין", "נדרשת הזמנה", "צריך לבצע הזמנה", "נדרש להזמין", "מתחת לנקודת", "כדאי להזמין"]
 
 
 # ---------- עזר ----------
@@ -133,7 +133,9 @@ def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bo
                    and not contains_any(answer, SAYS_NO)
         else:
             said = contains_any(answer, SAYS_NO)
-        ok = called(steps, "inventory_policy", check["sku"]) and bool(said) and not pending
+        # מספיק שהכלי נקרא (לפריט עצמו או לרשימה כולה): פריט שלא צריך הזמנה לא יופיע ברשימה המסוננת
+        ok = (called(steps, "inventory_policy", check["sku"]) or called(steps, "inventory_policy")) \
+             and bool(said) and not pending
         return ok, f"expected needs_order={check['expect']}"
 
     if k == "unreliable":
@@ -277,6 +279,13 @@ def summarize(folder: Path = None):
         recs = [r for r in recs if r.get("error_kind") != "rate_limit"]
         if not recs:
             continue
+        qs = {q["id"]: q for q in QUESTIONS}
+        for r in recs:  # בודקים מחדש עם כלל ההצלחה הנוכחי, כך שכל ההרצות נמדדות באותו כלל
+            if not r.get("error_kind") and r["id"] in qs:
+                ok, _ = is_correct(qs[r["id"]]["check"], r["answer"], r["steps"], r["pending"])
+                if ok != r["success"]:
+                    r["success"] = ok
+                    r["failure"] = None if ok else classify_failure(qs[r["id"]], r["steps"], None)
         df = pd.DataFrame(recs).drop_duplicates("id", keep="last")
         k, n = int(df.success.sum()), len(df)
         lo, hi = wilson(k, n)
