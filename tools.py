@@ -59,10 +59,22 @@ def _resolve_sku(sku: str | None):
     return None, {"error": f"המק\"ט '{sku}' לא קיים בקטלוג. אפשר לחפש לפי שם עם get_stock(name_query=...)."}
 
 
+_PREFIXES = "לבהומשכ"  # אותיות שימוש: "לשפעת" -> "שפעת", "והמסכות" -> "מסכות"
+
+
 def _word_variants(w: str) -> set[str]:
-    """צורות יחיד משוערות למילה ברבים/בסמיכות: חלוקים->חלוק, ערכות->ערכה, מזרקי->מזרק."""
+    """צורות משוערות למילה: בלי אותיות שימוש, ויחיד במקום רבים/סמיכות (חלוקים->חלוק, ערכות->ערכה)."""
     w = _norm(w)
+    out = set()
+    for stem in {w, w[1:] if len(w) > 4 and w[0] in _PREFIXES else w}:
+        out |= _plural_variants(stem)
+    return {v for v in out if len(v) >= 3}  # צורות קצרות מדי תופסות פריטים לא קשורים
+
+
+def _plural_variants(w: str) -> set[str]:
     out = {w}
+    if len(w) > 3 and w.endswith("ה"):  # סמיכות: מסכה -> מסכת (מסכת N95), ערכה -> ערכת
+        out.add(w[:-1] + "ת")
     if len(w) > 3 and w.endswith(("ימ", "ות")):  # אחרי _norm, ם סופית הפכה ל-מ
         out.add(w[:-2])
     if len(w) > 3 and w.endswith("ות"):
@@ -79,8 +91,8 @@ def _name_matches(name: str, query: str) -> bool:
     n = _norm(name)
     if _norm(query) in n:
         return True
-    words = [w for w in str(query).replace("-", " ").split() if len(_norm(w)) > 1]
-    return bool(words) and all(any(v in n for v in _word_variants(w)) for w in words)
+    words = [w for w in str(query).replace("-", " ").split() if len(_norm(w)) > 1 or (_norm(w).isascii() and _norm(w).isalnum())]  # גם "5" או "S"
+    return bool(words) and all(any(v in n for v in (_word_variants(w) or {_norm(w)})) for w in words)
 
 
 # ---------- כלי 1 ----------
@@ -95,7 +107,8 @@ def get_stock(sku: str | None = None, name_query: str | None = None) -> dict:
         df = df[df.name.map(lambda n: _name_matches(n, name_query))]
         if df.empty:
             return {"error": f"לא נמצא פריט ששמו מתאים ל-'{name_query}'."}
-    rows = df[["sku", "name", "unit", "on_hand", "on_order"]].to_dict("records")
+    df = df.merge(ITEMS[["sku", "lead_time_days"]], on="sku")
+    rows = df[["sku", "name", "unit", "on_hand", "on_order", "lead_time_days"]].to_dict("records")
     return {"count": len(rows), "items": rows}
 
 
@@ -276,7 +289,7 @@ WRITE_TOOLS = {"draft_purchase_request"}  # דורשים אישור משתמש
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_stock",
-        "description": "מלאי נוכחי במחסן (on_hand) ובהזמנות פתוחות (on_order). "
+        "description": "מלאי נוכחי במחסן (on_hand), בהזמנות פתוחות (on_order), יחידת ספירה וזמן אספקה בימים (lead_time_days). "
                        "בלי ארגומנטים מחזיר את כל הפריטים. אפשר לסנן לפי מק\"ט או לחפש לפי חלק מהשם בעברית.",
         "parameters": {"type": "object", "properties": {
             "sku": {"type": "string", "description": "מק\"ט, למשל MED-004"},
