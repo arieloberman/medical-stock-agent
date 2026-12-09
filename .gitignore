@@ -1,0 +1,12 @@
+# מפתחות - לעולם לא נכנסים ל-git
+.env
+.streamlit/secrets.toml
+
+# קבצים שהאפליקציה כותבת בזמן ריצה
+data/purchase_requests.csv
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
