@@ -134,15 +134,16 @@
     <table class="table is-fullwidth">
       <thead><tr><th>מודל</th><th>הצלחה</th><th>רווח וילסון 95%</th><th>רגילות</th><th>קצה</th><th>בלי תשובה</th></tr></thead>
       <tbody>
-        <tr><td class="ltr">GPT-OSS 120B</td><td><span dir="ltr">34/39</span> (87%)</td><td><span dir="ltr">73%–94%</span></td><td>15/17</td><td>11/14</td><td>8/8</td></tr>
-        <tr><td class="ltr">Qwen 3.8 27B</td><td><span dir="ltr">37/39</span> (95%)</td><td><span dir="ltr">83%–99%</span></td><td>16/17</td><td>13/14</td><td>8/8</td></tr>
+        <tr><td class="ltr">GPT-OSS 120B</td><td><span dir="ltr">35/39</span> (90%)</td><td><span dir="ltr">76%–96%</span></td><td>15/17</td><td>12/14</td><td>8/8</td></tr>
+        <tr><td class="ltr">Qwen 3.8 27B</td><td><span dir="ltr">38/39</span> (97%)</td><td><span dir="ltr">87%–99%</span></td><td>16/17</td><td>14/14</td><td>8/8</td></tr>
       </tbody>
     </table>
-    <p class="is-size-6 has-text-grey">הרצה ראשונה, 9.12.2026, דרך Groq. </p>
+    <p class="is-size-6 has-text-grey">הרצה ראשונה, 9.12.2026, דרך Groq. התשובות נבדקו בכלל ההצלחה הסופי (אחרי תיקון 5 מקרים שבהם הבדיקה בקוד הייתה קפדנית מדי). אחרי תיקון הכלים, GPT-OSS 120B ענה נכון על 39/39. תוצאות ההרצה השנייה של Qwen יתווספו כאן.</p>
     <p>
       <b>המודל שנבחר: GPT-OSS 120B.</b> רווחי הסמך של שני המודלים חופפים, ולכן ההבדל ביניהם לא מובהק עם 39 שאלות.
-      בחרנו ב-GPT-OSS 120B כי הוא מודל יציב (Qwen 3.8 הוא מודל preview), המכסה היומית שלו גבוהה יותר
-      (המכסה של Qwen נגמרה באמצע הרצה), והוא צריך פחות קריאות למודל לכל שאלה (2.0 לעומת 2.3).
+      בחרנו ב-GPT-OSS 120B כי הוא מודל יציב (Qwen 3.8 הוא מודל preview), והוא צורך פחות מהמכסה:
+      לשני המודלים אותה מכסה יומית ב-Groq, אבל באותו יום GPT-OSS ענה על 78 שאלות ו-Qwen נעצר אחרי 45.
+      הוא גם צריך פחות קריאות למודל לכל שאלה (2.1 לעומת 2.3).
       בשני המודלים, הסוכן אף פעם לא המציא תשובה כשלא היה לו מידע (8/8).
     </p>
   </div>
