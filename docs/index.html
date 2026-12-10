@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>סוכן מלאי לציוד רפואי | Medical Stock Agent</title>
+  <meta name="description" content="סוכן AI שעוזר למנהלי מחסני ציוד רפואי להחליט מה להזמין היום ובאיזו כמות.">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Heebo', sans-serif; color: #1f2933; }
+    .hero.is-light { background: #f4f7fa; }
+    .publication-title { font-weight: 800; color: #1f4e79; }
+    .publication-subtitle { font-size: 1.25rem; color: #3e4c59; }
+    .authors { font-size: 1.15rem; margin-top: .75rem; }
+    .authors span { margin: 0 .6rem; white-space: nowrap; }
+    .link-block .button { margin: .3rem; border-radius: 999px; }
+    .section .title.is-3 { color: #1f4e79; }
+    .content p, .content li { font-size: 1.05rem; line-height: 1.8; }
+    .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95em; }
+    .video-box { position: relative; padding-top: 56.25%; background: #e4e9ef; border-radius: 12px; overflow: hidden; }
+    .video-box iframe, .video-box video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .video-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                         text-align: center; padding: 1rem; color: #52606d; font-size: 1.1rem; }
+    .flow { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; align-items: center; margin: 1.2rem 0; }
+    .flow .step { background: #fff; border: 2px solid #9db4c0; border-radius: 10px; padding: .6rem .9rem; font-weight: 500; }
+    .flow .arrow { color: #9db4c0; font-size: 1.4rem; }
+    table.table td, table.table th { text-align: right; vertical-align: middle; }
+    .result-img { border-radius: 10px; border: 1px solid #e4e9ef; }
+    .note { background: #fff8e6; border-right: 4px solid #e6a700; padding: .8rem 1rem; border-radius: 6px; }
+    footer.footer { padding: 2rem 1.5rem; background: #f4f7fa; }
+  </style>
+</head>
+<body>
+
+<!-- ====== כותרת ====== -->
+<section class="hero is-light">
+  <div class="hero-body">
+    <div class="container has-text-centered">
+      <h1 class="title is-1 publication-title">🩺 סוכן מלאי לציוד רפואי</h1>
+      <p class="publication-subtitle">סוכן מבוסס מודל שפה שעוזר למנהלי מחסני ציוד רפואי במרכזים רפואיים להחליט <b>מה להזמין היום ובאיזו כמות</b></p>
+      <div class="authors">
+        <span>מיכל ארזי</span>·<span>עדי חלילי</span>·<span>רננה וטורי</span>·<span>אריאל אשכנזי</span>
+      </div>
+      <p class="is-size-6 has-text-grey mt-2">פרויקט גמר · קורס מודלי שפה וסוכנים ממוחשבים · 2026</p>
+
+      <div class="link-block mt-4">
+        <a class="button is-dark is-medium" href="https://medical-stock-agent-8smf66lmupxsulaq6qt3to.streamlit.app/" target="_blank" rel="noopener">▶️ לדמו החי</a>
+        <a class="button is-dark is-medium" href="https://github.com/arieloberman/medical-stock-agent" target="_blank" rel="noopener">💻 קוד ב-GitHub</a>
+        <a class="button is-dark is-medium" href="report.pdf" target="_blank" rel="noopener">📄 הדוח (PDF)</a>
+      </div>
+      <p class="note mt-4 is-size-6" style="display:inline-block">
+        ⏳ הדמו רץ בשכבה החינמית של Streamlit, ולכן "נרדם" אחרי זמן בלי שימוש. הטעינה הראשונה יכולה לקחת כמה עשרות שניות. זו לא תקלה.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ====== סרטון ====== -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 has-text-centered">סרטון הדגמה</h2>
+    <div class="video-box">
+      <!--
+        כשהסרטון מוכן: מעלים אותו ל-YouTube (אפשר "לא רשום" / Unlisted),
+        מחליפים את VIDEO_ID במזהה הסרטון, ומוחקים את ה-div של video-placeholder.
+        <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="סרטון הדגמה" allowfullscreen></iframe>
+      -->
+      <div class="video-placeholder">🎬 הסרטון יתווסף כאן בקרוב (3–5 דקות: הסוכן פותר משימה מההתחלה ועד הסוף)</div>
+    </div>
+  </div>
+</section>
+
+<!-- ====== הבעיה ====== -->
+<section class="section pt-0">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">הבעיה</h2>
+    <p>
+      במחסן ציוד רפואי יש עשרות פריטים: כפפות, מזרקים, סטים של עירוי, מסכות ועוד. מנהל/ת המחסן צריך/ה להחליט כל יום
+      מה להזמין, כדי שלא ייגמר ציוד חיוני, ובלי להחזיק מלאי עודף. החישוב (מלאי ביטחון, נקודת הזמנה, כמות הזמנה כלכלית)
+      ידוע, אבל לעשות אותו ידנית לכל פריט לוקח זמן ומועד לטעויות.
+    </p>
+    <p>
+      הסוכן מאפשר לשאול בשפה חופשית, למשל <b>"מה צריך להזמין היום?"</b> או <b>"כמה מזרקי אינסולין להזמין?"</b>,
+      ומקבל תשובה עם טבלה, נימוק ואזהרה כשההערכה לא אמינה. כל מספר בתשובה מגיע מכלי חישוב, ולא מהמודל.
+    </p>
+  </div>
+</section>
+
+<!-- ====== איך זה עובד ====== -->
+<section class="section pt-0">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">איך זה עובד</h2>
+    <div class="flow">
+      <span class="step">שאלה בשפה חופשית</span><span class="arrow">←</span>
+      <span class="step">המודל בוחר כלי</span><span class="arrow">←</span>
+      <span class="step">הכלי מחשב מהנתונים</span><span class="arrow">←</span>
+      <span class="step">המודל מסביר את התוצאה</span><span class="arrow">←</span>
+      <span class="step">פעולה שכותבת? רק אחרי "אשר"</span>
+    </div>
+    <table class="table is-fullwidth is-striped">
+      <thead><tr><th>כלי</th><th>מה הוא עושה</th></tr></thead>
+      <tbody>
+        <tr><td class="ltr">get_stock</td><td>מלאי במחסן ובהזמנות פתוחות, יחידת ספירה וזמן אספקה. מחפש גם לפי שם בעברית (כולל רבים).</td></tr>
+        <tr><td class="ltr">get_demand_stats</td><td>ממוצע וסטיית תקן של הביקוש היומי, ומסמן כשיש פחות מ-30 ימי היסטוריה.</td></tr>
+        <tr><td class="ltr">inventory_policy</td><td>מלאי ביטחון, נקודת הזמנה (ROP), כמות הזמנה כלכלית (EOQ), והאם צריך להזמין. מזהה עלייה עונתית בביקוש.</td></tr>
+        <tr><td class="ltr">draft_purchase_request</td><td>טיוטת הזמנת רכש. נרשמת רק אחרי שהמשתמש לוחץ "אשר".</td></tr>
+      </tbody>
+    </table>
+    <p>
+      הנוסחאות: <span class="ltr">SS = z·σ·√L</span>, <span class="ltr">ROP = d̄·L + SS</span>,
+      <span class="ltr">EOQ = √(2DS/H)</span>. מזמינים כשהמלאי במחסן ובהזמנה לא עולה על נקודת ההזמנה.
+    </p>
+    <p>
+      <b>נתונים:</b> סינתטיים, 42 פריטי ציוד רפואי ו-180 ימי ביקוש. הוכנסו בכוונה מקרים קשים: פריט עונתי (ערכות בדיקה לשפעת),
+      פריט חדש עם 10 ימי היסטוריה, פריט בלי ביקוש, ופריט שמכוסה על ידי הזמנה פתוחה.
+      תאריכי תפוגה וספקים הושארו מחוץ להיקף בכוונה.
+    </p>
+  </div>
+</section>
+
+<!-- ====== תוצאות ====== -->
+<section class="section pt-0">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">השוואת מודלים</h2>
+    <p>
+      הסוכן נבדק על <b>39 שאלות</b> (17 רגילות, 14 מקרי קצה, 8 שאלות שאין עליהן מידע במערכת),
+      כל שאלה בשיחה חדשה. ההצלחה נבדקת בקוד מול פלט הכלים. הקו על כל עמודה הוא רווח סמך של 95% (וילסון).
+    </p>
+    <figure class="has-text-centered">
+      <img class="result-img" src="model_comparison.png" alt="שיעור הצלחה לכל מודל עם רווח וילסון">
+    </figure>
+    <table class="table is-fullwidth">
+      <thead><tr><th>מודל</th><th>הצלחה</th><th>רווח וילסון 95%</th><th>רגילות</th><th>קצה</th><th>בלי תשובה</th></tr></thead>
+      <tbody>
+        <tr><td class="ltr">GPT-OSS 120B</td><td><span dir="ltr">34/39</span> (87%)</td><td><span dir="ltr">73%–94%</span></td><td>15/17</td><td>11/14</td><td>8/8</td></tr>
+        <tr><td class="ltr">Qwen 3.8 27B</td><td><span dir="ltr">37/39</span> (95%)</td><td><span dir="ltr">83%–99%</span></td><td>16/17</td><td>13/14</td><td>8/8</td></tr>
+      </tbody>
+    </table>
+    <p class="is-size-6 has-text-grey">הרצה ראשונה, 9.12.2026, דרך Groq. </p>
+    <p>
+      <b>המודל שנבחר: GPT-OSS 120B.</b> רווחי הסמך של שני המודלים חופפים, ולכן ההבדל ביניהם לא מובהק עם 39 שאלות.
+      בחרנו ב-GPT-OSS 120B כי הוא מודל יציב (Qwen 3.8 הוא מודל preview), המכסה היומית שלו גבוהה יותר
+      (המכסה של Qwen נגמרה באמצע הרצה), והוא צריך פחות קריאות למודל לכל שאלה (2.0 לעומת 2.3).
+      בשני המודלים, הסוכן אף פעם לא המציא תשובה כשלא היה לו מידע (8/8).
+    </p>
+  </div>
+</section>
+
+<!-- ====== קרדיט ====== -->
+<footer class="footer">
+  <div class="content has-text-centered is-size-6">
+    <p>
+      מבנה העמוד מבוסס על תבנית <a href="https://github.com/nerfies/nerfies.github.io" target="_blank" rel="noopener">Nerfies</a>,
+      ברישיון <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
+      העמוד מופץ באותו רישיון.
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>
