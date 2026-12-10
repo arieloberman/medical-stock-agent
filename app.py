@@ -229,7 +229,7 @@ with tab_order:
             for _, r in chosen.iterrows():
                 out = tools.draft_purchase_request(r["מק\"ט"], r["כמות מומלצת"], reasons[r["מק\"ט"]])
                 if "error" in out:
-                    failed.append(f"{r['מק"ט']}: {out['error']}")
+                    failed.append("{}: {}".format(r['מק"ט'], out["error"]))
                 else:
                     ok.append(out["request_id"])
             if not ok and not failed:
