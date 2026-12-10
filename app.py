@@ -227,9 +227,10 @@ with tab_order:
             chosen = edited[edited["בחר"]]
             ok, failed = [], []
             for _, r in chosen.iterrows():
-                out = tools.draft_purchase_request(r["מק\"ט"], r["כמות מומלצת"], reasons[r["מק\"ט"]])
+                sku_val = r['מק"ט']
+                out = tools.draft_purchase_request(sku_val, r["כמות מומלצת"], reasons[sku_val])
                 if "error" in out:
-                    failed.append(f"{r['מק"ט']}: {out['error']}")
+                    failed.append(f"{sku_val}: {out['error']}")
                 else:
                     ok.append(out["request_id"])
             if not ok and not failed:
