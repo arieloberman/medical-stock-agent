@@ -46,7 +46,7 @@
       <p class="is-size-6 has-text-grey mt-2">פרויקט גמר · קורס מודלי שפה וסוכנים ממוחשבים · 2026</p>
 
       <div class="link-block mt-4">
-        <a class="button is-dark is-medium" href="https://medical-stock-agent-8smf66lmupxsulaq6qt3to.streamlit.app/" target="_blank" rel="noopener">▶️ לדמו החי</a>
+        <a class="button is-dark is-medium" href="https://medical-stock-agent.streamlit.app/" target="_blank" rel="noopener">▶️ לדמו החי</a>
         <a class="button is-dark is-medium" href="https://github.com/arieloberman/medical-stock-agent" target="_blank" rel="noopener">💻 קוד ב-GitHub</a>
         <a class="button is-dark is-medium" href="report.pdf" target="_blank" rel="noopener">📄 הדוח (PDF)</a>
       </div>
@@ -132,19 +132,23 @@
       <img class="result-img" src="model_comparison.png" alt="שיעור הצלחה לכל מודל עם רווח וילסון">
     </figure>
     <table class="table is-fullwidth">
-      <thead><tr><th>מודל</th><th>הצלחה</th><th>רווח וילסון 95%</th><th>רגילות</th><th>קצה</th><th>בלי תשובה</th></tr></thead>
+      <thead><tr><th>מודל והרצה</th><th>הצלחה</th><th>רווח וילסון 95%</th><th>רגילות</th><th>קצה</th><th>בלי תשובה</th></tr></thead>
       <tbody>
-        <tr><td class="ltr">GPT-OSS 120B</td><td><span dir="ltr">35/39</span> (90%)</td><td><span dir="ltr">76%–96%</span></td><td>15/17</td><td>12/14</td><td>8/8</td></tr>
-        <tr><td class="ltr">Qwen 3.8 27B</td><td><span dir="ltr">38/39</span> (97%)</td><td><span dir="ltr">87%–99%</span></td><td>16/17</td><td>14/14</td><td>8/8</td></tr>
+        <tr><td><span class="ltr">GPT-OSS 120B</span>, הרצה 2</td><td><span dir="ltr">39/39</span> (100%)</td><td><span dir="ltr">91%–100%</span></td><td>17/17</td><td>14/14</td><td>8/8</td></tr>
+        <tr><td><span class="ltr">Qwen 3.8 27B</span>, הרצה 2</td><td><span dir="ltr">39/39</span> (100%)</td><td><span dir="ltr">91%–100%</span></td><td>17/17</td><td>14/14</td><td>8/8</td></tr>
+        <tr class="has-text-grey"><td><span class="ltr">GPT-OSS 120B</span>, הרצה 1</td><td><span dir="ltr">35/39</span> (90%)</td><td><span dir="ltr">76%–96%</span></td><td>15/17</td><td>12/14</td><td>8/8</td></tr>
+        <tr class="has-text-grey"><td><span class="ltr">Qwen 3.8 27B</span>, הרצה 1</td><td><span dir="ltr">38/39</span> (97%)</td><td><span dir="ltr">87%–99%</span></td><td>16/17</td><td>14/14</td><td>8/8</td></tr>
       </tbody>
     </table>
-    <p class="is-size-6 has-text-grey">הרצה ראשונה, 9.12.2026, דרך Groq. התשובות נבדקו בכלל ההצלחה הסופי (אחרי תיקון 5 מקרים שבהם הבדיקה בקוד הייתה קפדנית מדי). אחרי תיקון הכלים, GPT-OSS 120B ענה נכון על 39/39. תוצאות ההרצה השנייה של Qwen יתווספו כאן.</p>
+    <p class="is-size-6 has-text-grey">
+      הגרף מציג את הרצה 2 (<span dir="ltr">9–10.12.2026</span>), דרך Groq. בין שתי ההרצות תיקנו שני באגים בכלים (חיפוש בשם עם אותיות שימוש, וזמן אספקה שלא הוחזר),
+      ואת כלל ההצלחה, ב-5 מקרים שבהם הבדיקה בקוד הייתה קפדנית מדי. כל ההרצות נמדדו באותו כלל סופי.
+    </p>
     <p>
-      <b>המודל שנבחר: GPT-OSS 120B.</b> רווחי הסמך של שני המודלים חופפים, ולכן ההבדל ביניהם לא מובהק עם 39 שאלות.
-      בחרנו ב-GPT-OSS 120B כי הוא מודל יציב (Qwen 3.8 הוא מודל preview), והוא צורך פחות מהמכסה:
-      לשני המודלים אותה מכסה יומית ב-Groq, אבל באותו יום GPT-OSS ענה על 78 שאלות ו-Qwen נעצר אחרי 45.
-      הוא גם צריך פחות קריאות למודל לכל שאלה (2.1 לעומת 2.3).
-      בשני המודלים, הסוכן אף פעם לא המציא תשובה כשלא היה לו מידע (8/8).
+      <b>המודל שנבחר: GPT-OSS 120B.</b> בהרצה 2 שני המודלים ענו נכון על 39/39, עם אותו רווח סמך, ולכן אי אפשר לקבוע בסט בגודל הזה שאחד מהם טוב יותר.
+      גם 39/39 לא מוכיח שהסוכן אמין: הגבול התחתון של הרווח הוא 91%.
+      הבחירה נעשתה לפי שאר הקריטריונים: GPT-OSS 120B הוא מודל יציב (Qwen 3.8 הוא מודל preview), והוא צורך פחות מהמכסה.
+      לשני המודלים אותה מכסה יומית ב-Groq, אבל ביום הראשון GPT-OSS ענה על 78 שאלות, ו-Qwen נעצר אחרי 45.
     </p>
   </div>
 </section>
