@@ -62,13 +62,13 @@ if "pending_q" not in st.session_state:
 
 
 def new_chat():
-    """מאפס את היסטוריית השיחה והשאלה הממתינה בסשן הנוכחי."""
+    """Reset the chat message history and any pending example question in session state."""
     st.session_state.messages = []
     st.session_state.pending_q = None
 
 
 def format_results_table(rows):
-    """ממיר רשימת תוצאות מכלי לטבלת DataFrame מעוצבת בעברית ובסדר עמודות מימין לשמאל."""
+    """Format a list of tool result records into a localized Hebrew RTL DataFrame."""
     df = pd.DataFrame(rows)
     if "unit" in df and "name" in df:  # היחידה נכנסת לשם הפריט, למשל "מזרק 5 מ"ל (קופסה 100)"
         df["name"] = [n if u == "יחידה" else f"{n} ({u})" for n, u in zip(df["name"], df["unit"])]
@@ -92,12 +92,12 @@ def format_results_table(rows):
 
 
 def rtl_cols(df):
-    """טבלאות של Streamlit נמתחות משמאל לימין; הופכים את סדר העמודות כדי שהעמודה הראשונה תהיה מימין."""
+    """Reverse DataFrame column order so the primary column appears on the right in RTL layouts."""
     return df[df.columns[::-1]]
 
 
 def rtl_fig(fig):
-    """גרף מימין לשמאל: ציר הזמן מתחיל מימין, ציר Y בצד ימין, כותרת ומקרא מימין."""
+    """Configure a Plotly figure for RTL display (reversed x-axis, right-side y-axis, right-aligned title and legend)."""
     fig.update_layout(
         title=dict(x=1, xanchor="right"),
         legend=dict(orientation="h", x=1, xanchor="right", y=-0.25),
@@ -109,7 +109,7 @@ def rtl_fig(fig):
 
 
 def result_table(steps):
-    """טבלה מתוצאת הכלי האחרון שמחזיר רשימה או מספרים."""
+    """Extract a display DataFrame from the most recent successful tool call that returned tabular or numeric data."""
     for step in reversed(steps):
         tool_result = step["result"]
         if not isinstance(tool_result, dict) or "error" in tool_result:

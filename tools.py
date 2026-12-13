@@ -25,7 +25,7 @@ MIN_RELIABLE_DAYS = 30  # פחות מזה = הערכה לא אמינה
 
 # ---------- טעינת נתונים ----------
 def _load_csv_data():
-    """טוען את קבצי הנתונים (items, stock, demand) מתיקיית data/."""
+    """Load items, stock, and demand CSV datasets from the data/ directory."""
     items = pd.read_csv(DATA / "items.csv")
     stock = pd.read_csv(DATA / "stock.csv")
     demand = pd.read_csv(DATA / "demand.csv", parse_dates=["date"])
@@ -36,7 +36,7 @@ ITEMS, STOCK, DEMAND = _load_csv_data()
 
 
 def reload_data():
-    """טוען מחדש את טבלאות הנתונים לזיכרון (למשל בין הרצות הערכה)."""
+    """Reload the in-memory CSV DataFrames from disk (e.g., between evaluation runs)."""
     global ITEMS, STOCK, DEMAND
     ITEMS, STOCK, DEMAND = _load_csv_data()
 
@@ -45,12 +45,12 @@ _FINALS = str.maketrans("ךםןףץ", "כמנפצ")  # אותיות סופיות
 
 
 def _normalize_hebrew(text: str) -> str:
-    """מנרמל מחרוזת עברית לחיפוש: אותיות קטנות, בלי רווחים וגרשיים, ואותיות סופיות לרגילות."""
+    """Normalize Hebrew text for search: lowercase, strip whitespace/quotes, and map final letters to regular forms."""
     return "".join(str(text).lower().replace('"', "").replace("'", "").split()).translate(_FINALS)
 
 
 def _resolve_sku(sku: str | None):
-    """מחזיר (sku, None) או (None, error_dict). מקבל גם MED-4 / med004 / 4."""
+    """Normalize and validate an SKU (accepts MED-4, med004, or 4); returns (sku, None) or (None, error_dict)."""
     if sku is None or str(sku).strip() == "":
         return None, {"error": "לא צוין מק\"ט."}
     s = str(sku).strip().upper().replace(" ", "")
@@ -66,7 +66,7 @@ _PREFIXES = "לבהומשכ"  # אותיות שימוש: "לשפעת" -> "שפע
 
 
 def _word_variants(word: str) -> set[str]:
-    """צורות משוערות למילה: בלי אותיות שימוש, ויחיד במקום רבים/סמיכות (חלוקים->חלוק, ערכות->ערכה)."""
+    """Generate candidate Hebrew stems by stripping common prefixes and plural/construct suffixes."""
     word = _normalize_hebrew(word)
     variants = set()
     for stem in {word, word[1:] if len(word) > 4 and word[0] in _PREFIXES else word}:
@@ -75,7 +75,7 @@ def _word_variants(word: str) -> set[str]:
 
 
 def _plural_variants(word: str) -> set[str]:
-    """מייצר צורות יחיד/סמיכות בסיסיות למילה עברית מנורמלת."""
+    """Generate singular and construct-state variants for a normalized Hebrew word."""
     variants = {word}
     if len(word) > 3 and word.endswith("ה"):  # סמיכות: מסכה -> מסכת (מסכת N95), ערכה -> ערכת
         variants.add(word[:-1] + "ת")
@@ -91,7 +91,7 @@ def _plural_variants(word: str) -> set[str]:
 
 
 def _name_matches(name: str, query: str) -> bool:
-    """הפריט מתאים אם כל מילה משמעותית בשאילתה (או צורת היחיד שלה) מופיעה בשם."""
+    """Return True if every significant word (or its singular variant) in query matches the item name."""
     normalized_name = _normalize_hebrew(name)
     if _normalize_hebrew(query) in normalized_name:
         return True
@@ -105,7 +105,7 @@ def _name_matches(name: str, query: str) -> bool:
 
 # ---------- כלי 1 ----------
 def get_stock(sku: str | None = None, name_query: str | None = None) -> dict:
-    """מחזיר מלאי במחסן, כמות בהזמנה פתוחה, יחידת ספירה וזמן אספקה (לפריט, לפי שם, או לכל הקטלוג)."""
+    """Return on-hand stock, on-order quantities, unit, and lead time for an SKU, Hebrew name query, or all items."""
     df = STOCK.merge(ITEMS[["sku", "name", "unit"]], on="sku")
     if sku:
         resolved_sku, err = _resolve_sku(sku)
@@ -123,7 +123,7 @@ def get_stock(sku: str | None = None, name_query: str | None = None) -> dict:
 
 # ---------- כלי 2 ----------
 def get_demand_stats(sku: str, days: int = 90) -> dict:
-    """מחשב ממוצע וסטיית תקן של הביקוש היומי לפריט ב-days הימים האחרונים, ומסמן אמינות."""
+    """Compute daily demand mean, standard deviation, total, and reliability flag over the last `days` days."""
     resolved_sku, err = _resolve_sku(sku)
     if err:
         return err
@@ -159,7 +159,7 @@ def get_demand_stats(sku: str, days: int = 90) -> dict:
 
 # ---------- כלי 3 ----------
 def _compute_item_policy(sku: str, z: float, service_level: float, days: int = 90) -> dict:
-    """מחשב SS, ROP, EOQ והמלצת הזמנה לפריט בודד לפי נוסחאות המלאי."""
+    """Compute safety stock (SS), reorder point (ROP), EOQ, and reorder recommendation for a single SKU."""
     item = ITEMS.set_index("sku").loc[sku]
     stock_row = STOCK.set_index("sku").loc[sku]
     stats = get_demand_stats(sku, days)
@@ -209,7 +209,7 @@ def _compute_item_policy(sku: str, z: float, service_level: float, days: int = 9
 
 def inventory_policy(sku: str | None = None, service_level: float = 0.95,
                      only_needing_order: bool = False, days: int = 90) -> dict:
-    """מחשב מדיניות מלאי (SS, ROP, EOQ והאם להזמין) לפריט בודד או לכלל הפריטים."""
+    """Compute inventory policy (SS, ROP, EOQ, and whether to reorder) for one SKU or the entire catalog."""
     try:
         service_level = round(float(service_level), 2)
     except (TypeError, ValueError):
@@ -251,7 +251,7 @@ MAX_QTY = 100_000
 
 
 def validate_purchase_request(sku, qty) -> dict:
-    """בודק את הארגומנטים בלי לכתוב כלום. מחזיר {"sku", "qty"} או {"error"}."""
+    """Validate SKU and order quantity without writing to disk; returns {'sku', 'qty'} or {'error'}."""
     s, err = _resolve_sku(sku)
     if err:
         return err
@@ -267,7 +267,7 @@ def validate_purchase_request(sku, qty) -> dict:
 
 
 def draft_purchase_request(sku: str, qty: int, reason: str = "") -> dict:
-    """רושם טיוטת הזמנת רכש לקובץ purchase_requests.csv לאחר ולידציה."""
+    """Validate and append a draft purchase request row to data/purchase_requests.csv."""
     validated = validate_purchase_request(sku, qty)
     if "error" in validated:
         return validated
@@ -284,7 +284,7 @@ def draft_purchase_request(sku: str, qty: int, reason: str = "") -> dict:
 
 
 def list_purchase_requests() -> pd.DataFrame:
-    """לא כלי של הסוכן. משמש את האפליקציה להצגת טיוטות שנרשמו."""
+    """UI helper (not an agent tool): load recorded draft purchase requests from CSV."""
     if not REQUESTS_FILE.exists():
         return pd.DataFrame(columns=["request_id", "created_at", "sku", "name", "qty", "reason", "status"])
     return pd.read_csv(REQUESTS_FILE)
@@ -349,7 +349,7 @@ TOOL_SCHEMAS = [
 
 
 def call_tool(name: str, args: dict) -> dict:
-    """מפעיל כלי בבטחה. אף פעם לא זורק חריגה."""
+    """Safely dispatch a registered tool by name and arguments; never raises an exception."""
     fn = TOOL_FUNCS.get(name)
     if fn is None:
         return {"error": f"אין כלי בשם '{name}'."}

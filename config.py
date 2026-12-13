@@ -45,7 +45,7 @@ MAX_TOKENS = 1024      # תקרת טוקנים לתשובה. נספרת במכס
 
 
 def get_secret(name: str):
-    """קודם משתנה סביבה; אם אין, מנסה Streamlit Secrets."""
+    """Return a secret from environment variables, falling back to Streamlit Secrets."""
     val = os.getenv(name)
     if val:
         return val
@@ -57,7 +57,7 @@ def get_secret(name: str):
 
 
 def model_by_label(label: str) -> dict:
-    """מחזיר את הגדרת המודל מתוך MODELS לפי התווית שמוצגת בממשק."""
+    """Look up a model configuration in MODELS by its UI display label."""
     for model_cfg in MODELS:
         if model_cfg["label"] == label:
             return model_cfg
@@ -65,5 +65,5 @@ def model_by_label(label: str) -> dict:
 
 
 def available_models() -> list[dict]:
-    """רק מודלים שיש להם מפתח מוגדר."""
+    """Return only models whose provider API key is configured."""
     return [m for m in MODELS if get_secret(PROVIDERS[m["provider"]]["key_env"])]

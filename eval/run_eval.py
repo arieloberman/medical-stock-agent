@@ -44,13 +44,13 @@ SAYS_YES = ["צריך להזמין", "מומלץ להזמין", "יש להזמי
 
 # ---------- עזר ----------
 def numbers_in(text: str) -> set[float]:
-    """מחלץ את כל המספרים המופיעים בטקסט (כולל מספרים עם מפריד אלפים)."""
+    """Extract all numeric values (including comma-formatted numbers) appearing in text."""
     cleaned = re.sub(r"(?<=\d),(?=\d{3})", "", text or "")
     return {float(x) for x in re.findall(r"\d+(?:\.\d+)?", cleaned)}
 
 
 def has_number(text: str, value: float) -> bool:
-    """בודק האם ערך מספרי נתון מופיע בטקסט (לשברים: עד סטיית עיגול של 0.05)."""
+    """Return True if `value` appears in `text` (within 0.05 rounding tolerance for floats)."""
     nums = numbers_in(text)
     if float(value).is_integer():
         return float(value) in nums
@@ -61,22 +61,22 @@ CLARIFY = ["?", "האם התכוונ", "האם אתה מתכוונ", "האם א�
 
 
 def asks_clarification(text: str) -> bool:
-    """בודק האם תשובת הסוכן מבקשת הבהרה מהמשתמש."""
+    """Return True if the agent's response asks the user for clarification."""
     return contains_any(text, CLARIFY)
 
 
 def contains_any(text: str, words) -> bool:
-    """מחזיר True אם לפחות ביטוי אחד מתוך words מופיע בטקסט."""
+    """Return True if any substring in `words` is present in `text`."""
     return any(w in (text or "") for w in words)
 
 
 def mentioned_skus(text: str) -> set[str]:
-    """מחלץ מהטקסט את כל המק\"טים בפורמט מנורמל (MED-XXX)."""
+    """Extract all SKU codes mentioned in `text` normalized to MED-XXX format."""
     return {f"MED-{int(n):03d}" for n in re.findall(r"MED[-‐\s]?0*(\d{1,3})", text or "", flags=re.I)}
 
 
 def safe_int(value, default=None):
-    """ממיר ערך למספר שלם בבטחה; מחזיר default אם ההמרה נכשלת."""
+    """Safely convert `value` to int, returning `default` if conversion fails."""
     try:
         return int(float(value))
     except (TypeError, ValueError):
@@ -84,12 +84,12 @@ def safe_int(value, default=None):
 
 
 def used_data_tool(steps) -> bool:
-    """לפחות קריאת כלי אחת שהחזירה נתונים (לא שגיאה)."""
+    """Return True if at least one tool call succeeded without an error."""
     return any(isinstance(s["result"], dict) and "error" not in s["result"] for s in steps)
 
 
 def called(steps, tool, sku=None) -> bool:
-    """בודק האם הכלי tool נקרא במהלך הריצה (ואם צוין sku — עבור אותו פריט)."""
+    """Return True if `tool` was called during the run (and optionally for the given `sku`)."""
     for step in steps:
         if step["tool"] != tool:
             continue
@@ -105,7 +105,7 @@ def called(steps, tool, sku=None) -> bool:
 
 # ---------- כלל ההצלחה ----------
 def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bool, str]:
-    """בודק בקוד האם תשובת הסוכן והכלים שהופעלו עומדים בכלל ההצלחה של השאלה."""
+    """Evaluate programmatically whether the agent's answer, tool calls, and pending actions satisfy the question check."""
     check_kind = check["kind"]
     service_level = check.get("service_level", 0.95)
 
@@ -185,7 +185,7 @@ def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bo
 
 
 def classify_failure(question_item: dict, steps: list, error_kind: str | None) -> str:
-    """מסווג סיבת כישלון של ריצה (שגיאת API, לא קרא לכלי, ארגומנט שגוי, כלי לא נכון, או המצאה)."""
+    """Categorize a failed evaluation run (API error, missing tool call, wrong argument, wrong tool, or hallucination)."""
     if error_kind:
         return f"שגיאת API ({error_kind})"
     if question_item["type"] == "no_answer" or question_item["check"]["kind"] in ("clarify", "not_exist"):
@@ -202,7 +202,7 @@ def classify_failure(question_item: dict, steps: list, error_kind: str | None) -
 
 # ---------- וילסון ----------
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """מחשב רווח סמך של וילסון (ברירת מחדל 95%) לשיעור הצלחה k מתוך n."""
+    """Compute the Wilson score confidence interval (default 95%) for `k` successes out of `n` trials."""
     if n == 0:
         return (0.0, 1.0)
     p = k / n
@@ -214,12 +214,12 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 # ---------- הרצה ----------
 def slug(label: str) -> str:
-    """ממיר תווית מודל לשם קובץ בטוח."""
+    """Convert a model label into a filesystem-safe slug."""
     return re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_")
 
 
 def run_model(label: str, sleep: float):
-    """מריץ את כל שאלות הבדיקה שטרם נשמרו עבור מודל מסוים ושומר תוצאות ל-jsonl."""
+    """Run all remaining evaluation questions for a given model and append results to its JSONL log."""
     cfg = config.model_by_label(label)
     out = RESULTS / f"{slug(label)}.jsonl"
     done = set()
@@ -265,7 +265,7 @@ def run_model(label: str, sleep: float):
 
 
 def rescore(folder: Path):
-    """בודק מחדש תשובות שכבר נשמרו עם כלל ההצלחה הנוכחי (בלי לשלוח שום בקשה למודל)."""
+    """Re-evaluate saved JSONL responses against the current `is_correct` logic without calling any LLM API."""
     for f in sorted(folder.glob("*.jsonl")):
         recs = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
         qs = {q["id"]: q for q in QUESTIONS}
@@ -283,7 +283,7 @@ def rescore(folder: Path):
 
 
 def summarize(folder: Path = None):
-    """מסכם את תוצאות ההערכה מכל קבצי ה-jsonl, שומר summary.csv ומייצר גרף השוואה."""
+    """Aggregate evaluation JSONL logs into summary.csv and generate the model comparison chart."""
     import pandas as pd
     folder = folder or RESULTS
     rows = []
@@ -320,7 +320,7 @@ def summarize(folder: Path = None):
 
 
 def plot(summary, folder: Path = None):
-    """מייצר ושומר גרף עמודות להשוואת שיעור ההצלחה של המודלים עם רווח וילסון 95%."""
+    """Generate and save a bar chart comparing model success rates with 95% Wilson error bars."""
     folder = folder or RESULTS
     import matplotlib
     matplotlib.use("Agg")

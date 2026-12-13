@@ -55,7 +55,7 @@ class AgentResult:
 
 
 def make_client(model_cfg: dict) -> OpenAI:
-    """יוצר לקוח OpenAI SDK מול הספק והמפתח שהוגדרו עבור המודל."""
+    """Create an OpenAI-compatible SDK client for the model's configured provider and API key."""
     provider_cfg = config.PROVIDERS[model_cfg["provider"]]
     api_key = config.get_secret(provider_cfg["key_env"])
     if not api_key:
@@ -64,7 +64,7 @@ def make_client(model_cfg: dict) -> OpenAI:
 
 
 def _parse_tool_args(raw_args):
-    """מפענח ארגומנטים של קריאת כלי מ-JSON ל-dict; בשגיאה מסמן _invalid."""
+    """Parse tool call arguments from JSON into a dict, marking malformed payloads with _invalid."""
     if raw_args is None or raw_args == "":
         return {}
     if isinstance(raw_args, dict):
@@ -78,7 +78,7 @@ def _parse_tool_args(raw_args):
 
 def run_agent(question: str, model_cfg: dict, history: list | None = None,
               client: OpenAI | None = None, max_steps: int = config.MAX_STEPS) -> AgentResult:
-    """מריץ את הסוכן על שאלה אחת. history = [{"role": "user"/"assistant", "content": str}, ...]"""
+    """Run the agent loop on a single user question. history = [{"role": "user"/"assistant", "content": str}, ...]."""
     res = AgentResult()
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages += [m for m in (history or []) if m.get("role") in ("user", "assistant")]
@@ -146,7 +146,7 @@ def run_agent(question: str, model_cfg: dict, history: list | None = None,
 
 
 def _chat_with_retry(client, model, messages, res: AgentResult):
-    """בקשה אחת למודל. ניסיון חוזר אחד אם המודל ייצר קריאת כלי פגומה (400)."""
+    """Send a single chat completion request, retrying once on malformed tool-call 400 errors."""
     for attempt in range(2):
         res.n_requests += 1
         try:
@@ -162,6 +162,6 @@ def _chat_with_retry(client, model, messages, res: AgentResult):
 
 
 def _strip_think_tags(text) -> str:
-    """מסיר בלוקי <think> שחלק מהמודלים (Qwen) מחזירים בתוך התשובה."""
+    """Remove <think>...</think> blocks emitted by reasoning models such as Qwen."""
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
     return text.strip()

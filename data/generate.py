@@ -85,7 +85,7 @@ BORDERLINE_99 = {"MED-022"}
 
 
 def main():
-    """יוצר את קבצי הנתונים הסינתטיים (items.csv, stock.csv, demand.csv) עם seed קבוע."""
+    """Generate deterministic synthetic CSV datasets (items.csv, stock.csv, demand.csv) using a fixed seed."""
     rng = np.random.default_rng(SEED)
     dates = pd.date_range(END_DATE - pd.Timedelta(days=HISTORY_DAYS - 1), END_DATE, freq="D")
 
