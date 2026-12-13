@@ -277,6 +277,115 @@ def list_purchase_requests() -> pd.DataFrame:
     return pd.read_csv(REQUESTS_FILE)
 
 
+def _simulate_one(s: str, z: float, service_level: float, days: int = 90) -> dict:
+    """מריץ סימולציה יומית של מדיניות (ROP, EOQ) על days הימים האחרונים עבור פריט אחד."""
+    pol = _policy_one(s, z, service_level, days)
+    d = DEMAND[DEMAND.sku == s].sort_values("date")
+    end = DEMAND.date.max()
+    window = d[d.date > end - pd.Timedelta(days=days)]
+
+    L = pol["lead_time_days"]
+    rop = pol["reorder_point"]
+    eoq = pol["eoq"]
+    # מלאי התחלתי במצב יציב: ROP + חצי EOQ (או המלאי הנוכחי בפריט בלי ביקוש)
+    on_hand = rop + math.ceil(eoq / 2) if eoq > 0 else pol["on_hand"]
+    arrivals: dict[int, int] = {}
+    stockout_days = 0
+    unmet_units = 0
+    total_demand = 0
+    orders_placed = 0
+    daily = []
+
+    for idx, row in enumerate(window.itertuples()):
+        arrived_qty = arrivals.pop(idx, 0)
+        on_hand += arrived_qty
+        qty = int(row.qty)
+        total_demand += qty
+        unmet = max(0, qty - on_hand)
+        stockout = unmet > 0
+        if stockout:
+            stockout_days += 1
+            unmet_units += unmet
+        on_hand = max(0, on_hand - qty)
+
+        ordered = False
+        on_order = sum(arrivals.values())
+        if eoq > 0 and on_hand + on_order <= rop:
+            arrivals[idx + L] = arrivals.get(idx + L, 0) + eoq
+            orders_placed += 1
+            ordered = True
+
+        daily.append({
+            "date": row.date.date().isoformat(),
+            "demand": qty,
+            "on_hand": on_hand,
+            "stockout": stockout,
+            "ordered": ordered,
+            "arrived": arrived_qty > 0,
+        })
+
+    n = len(daily)
+    in_stock_rate = round(100.0 * (n - stockout_days) / n, 1) if n else 100.0
+    fill_rate = round(100.0 * (total_demand - unmet_units) / total_demand, 1) if total_demand else 100.0
+    avg_inv = round(sum(r["on_hand"] for r in daily) / n, 1) if n else float(on_hand)
+    unit_cost = float(ITEMS.set_index("sku").at[s, "unit_cost"])
+    return {
+        "sku": s,
+        "name": pol["name"],
+        "unit": pol["unit"],
+        "service_level": service_level,
+        "days_simulated": n,
+        "reliable": pol["reliable"],
+        "lead_time_days": L,
+        "reorder_point": rop,
+        "safety_stock": pol["safety_stock"],
+        "eoq": eoq,
+        "stockout_days": stockout_days,
+        "unmet_units": unmet_units,
+        "in_stock_rate": in_stock_rate,
+        "fill_rate": fill_rate,
+        "orders_placed": orders_placed,
+        "avg_inventory": avg_inv,
+        "avg_inventory_value": round(avg_inv * unit_cost, 2),
+        "daily": daily,
+    }
+
+
+def simulate_policy(sku: str | None = None, service_level: float = 0.95, days: int = 90) -> dict:
+    """לא כלי של הסוכן. סימולציית 90 יום למדיניות המלאי עבור האפליקציה (הרחבת הבונוס)."""
+    service_level = round(float(service_level), 2)
+    if service_level not in Z_BY_SERVICE:
+        return {"error": "רמת שירות נתמכת: 0.90, 0.95 או 0.99."}
+    z = Z_BY_SERVICE[service_level]
+    if sku:
+        s, err = _resolve_sku(sku)
+        if err:
+            return err
+        return _simulate_one(s, z, service_level, days)
+    rows = [_simulate_one(s, z, service_level, days) for s in ITEMS.sku]
+    rows.sort(key=lambda r: (-r["stockout_days"], r["sku"]))
+    keep = ["sku", "name", "unit", "reorder_point", "eoq", "days_simulated",
+            "stockout_days", "in_stock_rate", "orders_placed", "avg_inventory", "reliable"]
+    summary_rows = [{k: r[k] for k in keep} for r in rows]
+    all_dates = {d["date"] for r in rows for d in r["daily"]}
+    stockout_dates = {d["date"] for r in rows for d in r["daily"] if d["stockout"]}
+    n_calendar_days = len(all_dates)
+    days_without_stockout = n_calendar_days - len(stockout_dates)
+    total_stockouts = sum(r["stockout_days"] for r in rows)
+    return {
+        "service_level": service_level,
+        "days": days,
+        "total_items": len(rows),
+        "calendar_days": n_calendar_days,
+        "days_without_stockout": days_without_stockout,
+        "items_with_stockout": sum(r["stockout_days"] > 0 for r in rows),
+        "total_stockout_days": total_stockouts,
+        "overall_in_stock_rate": round(100.0 * days_without_stockout / n_calendar_days, 1) if n_calendar_days else 100.0,
+        "avg_inventory_value_nis": round(sum(r["avg_inventory_value"] for r in rows)),
+        "items": summary_rows,
+    }
+
+
 # ---------- הגדרות הכלים למודל (OpenAI tool calling) ----------
 TOOL_FUNCS = {
     "get_stock": get_stock,

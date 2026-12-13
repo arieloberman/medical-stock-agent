@@ -22,6 +22,15 @@ st.markdown("""
     direction: rtl; text-align: right; }
 [data-baseweb="tab-list"] { direction: rtl; }
 [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
+/* כרטיסי ה-KPI בסימולציית 90 יום: ממורכזים (כותרת + אייקון עזרה + מספר) */
+.st-key-sim_kpis [data-testid="stMetric"], .st-key-sim_kpis [data-testid="stMetric"] * {
+    text-align: center !important; justify-content: center !important; }
+.st-key-sim_kpis [data-testid="stMetricLabel"] {
+    display: flex !important; align-items: center !important; justify-content: center !important; gap: 0.35rem !important; }
+.st-key-sim_kpis [data-testid="stMetricLabel"] > * {
+    width: auto !important; flex: 0 1 auto !important; }
+.st-key-sim_kpis [data-testid="stMetricLabel"] * {
+    white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
 /* קוד ו-JSON נשארים משמאל לימין, אחרת הסוגריים מתהפכים */
 code, pre, [data-testid="stJson"], [data-testid="stJson"] * { direction: ltr !important; text-align: left !important; }
 </style>
@@ -134,8 +143,8 @@ with st.sidebar:
 st.title("סוכן מלאי לציוד רפואי")
 st.caption("שאלו בשפה חופשית על מלאי, נקודות הזמנה וכמויות. כל מספר מגיע מכלי חישוב, ואפשר לראות איזה.")
 
-tab_chat, tab_order, tab_item, tab_req = st.tabs(
-    ["💬 שיחה", "📦 להזמנה היום", "📈 פריט", "📝 טיוטות שנרשמו"])
+tab_chat, tab_order, tab_item, tab_sim, tab_req = st.tabs(
+    ["💬 שיחה", "📦 להזמנה היום", "📈 פריט", "🧪 סימולציית 90 יום", "📝 טיוטות שנרשמו"])
 
 # ---------- לשונית שיחה ----------
 with tab_chat:
@@ -283,6 +292,81 @@ with tab_item:
                        height=320, margin=dict(t=40, b=20))
     rtl_fig(fig2)
     st.plotly_chart(fig2, width='stretch')
+
+# ---------- לשונית סימולציית 90 יום (בונוס) ----------
+with tab_sim:
+    st.subheader(f"סימולציית 90 ימים למדיניות המלאי (רמת שירות {int(service*100)}%)")
+    st.caption("בדיקה לאחור על 90 הימים האחרונים: מה היה קורה אילו המחסן היה פועל לפי מדיניות (ROP, EOQ) וזמן האספקה L.")
+
+    sim_all = tools.simulate_policy(service_level=service, days=90)
+    k1, k2, k3 = st.container(key="sim_kpis").columns(3)
+    k1.metric("⚠️ סך ימי חוסר", sim_all["total_stockout_days"],
+              help="סך הימים (בכלל הפריטים) שבהם הביקוש עלה על המלאי הזמין במהלך 90 ימי הסימולציה.")
+    k2.metric("📦 פריטים שחוו חוסר", f"{sim_all['items_with_stockout']} מתוך {sim_all['total_items']}",
+              help="כמה פריטים מתוך הקטלוג הגיעו לפחות ליום חוסר אחד ב-90 הימים.")
+    k3.metric("✅ ימים ללא חוסר", f"{sim_all['overall_in_stock_rate']:.1f}%",
+              help=f"{sim_all['days_without_stockout']} מתוך {sim_all['calendar_days']} ימים שבהם לא היה אף חוסר במחסן.")
+
+    # השוואה בין 3 רמות השירות
+    comp_rows = []
+    for sl in (0.90, 0.95, 0.99):
+        s_sl = sim_all if sl == service else tools.simulate_policy(service_level=sl, days=90)
+        mark = " ◀ נבחר" if sl == service else ""
+        comp_rows.append({
+            "רמת שירות": f"{int(sl*100)}%{mark}",
+            "סך ימי חוסר": s_sl["total_stockout_days"],
+            "פריטים שחוו חוסר": s_sl["items_with_stockout"],
+            "ימים ללא חוסר (%)": f"{s_sl['overall_in_stock_rate']:.1f}% ({s_sl['days_without_stockout']}/{s_sl['calendar_days']})",
+            "שווי מלאי ממוצע (₪)": f"₪{s_sl['avg_inventory_value_nis']:,}",
+        })
+    st.markdown("**השוואה בין רמות שירות (90 ימים):**")
+    st.dataframe(rtl_cols(pd.DataFrame(comp_rows)), hide_index=True, width='stretch')
+
+    # גרף סימולציה לפריט נבחר (פריטים עם חוסרים ראשונים)
+    sim_names = {
+        f"{'🔴' if i['stockout_days'] > 0 else '🟢'} {i['sku']} · {i['name']} ({i['stockout_days']} ימי חוסר)": i["sku"]
+        for i in sim_all["items"]
+    }
+    pick_sim = st.selectbox("בחרו פריט לצפייה במסלול המלאי ב-90 הימים האחרונים", list(sim_names))
+    sim_item = tools.simulate_policy(sim_names[pick_sim], service_level=service, days=90)
+    st.caption(
+        f"יחידת ספירה: **{sim_item['unit']}** · ימי חוסר: **{sim_item['stockout_days']} מתוך {sim_item['days_simulated']}** "
+        f"({sim_item['in_stock_rate']}% ללא חוסר) · הזמנות שיצאו: **{sim_item['orders_placed']}** · "
+        f"מלאי ממוצע: **{sim_item['avg_inventory']}** · "
+        f"מענה לביקוש (Fill Rate): **{sim_item['fill_rate']}%**"
+    )
+    ddf = pd.DataFrame(sim_item["daily"])
+    fig_sim = go.Figure()
+    fig_sim.add_scatter(x=ddf["date"], y=ddf["on_hand"], name="מלאי מדומה (סוף יום)",
+                        line=dict(color="#1f4e79", width=2))
+    arr_df = ddf[ddf["arrived"]]
+    if not arr_df.empty:
+        fig_sim.add_scatter(x=arr_df["date"], y=arr_df["on_hand"], mode="markers",
+                            name=f"הגעת הזמנה ({len(arr_df)})",
+                            marker=dict(color="#2e7d32", size=9, symbol="triangle-up"))
+    so_df = ddf[ddf["stockout"]]
+    if not so_df.empty:
+        fig_sim.add_scatter(x=so_df["date"], y=so_df["on_hand"], mode="markers",
+                            name=f"יום חוסר ({len(so_df)})",
+                            marker=dict(color="#c0392b", size=10, symbol="x"))
+    fig_sim.add_hline(y=sim_item["reorder_point"], line_dash="dash", line_color="#c0392b",
+                      annotation_text=f"נקודת הזמנה (ROP): {sim_item['reorder_point']}", annotation_position="top left")
+    fig_sim.add_hline(y=sim_item["safety_stock"], line_dash="dot", line_color="#e67e22",
+                      annotation_text=f"מלאי ביטחון: {sim_item['safety_stock']}", annotation_position="top left")
+    fig_sim.update_layout(title=f"סימולציית מלאי ל-{sim_item['days_simulated']} ימים · {sim_item['name']}",
+                          height=340, margin=dict(t=40, b=20))
+    rtl_fig(fig_sim)
+    st.plotly_chart(fig_sim, width='stretch')
+
+    with st.expander("📋 טבלת סיכום לכל 42 הפריטים"):
+        sim_df = pd.DataFrame(sim_all["items"])
+        sim_df["reliable"] = sim_df["reliable"].map({True: "כן", False: "לא"})
+        sim_df = sim_df.rename(columns=COL_HE | {
+            "days_simulated": "ימי סימולציה", "stockout_days": "ימי חוסר",
+            "in_stock_rate": "ללא חוסר (%)", "orders_placed": "הזמנות שיצאו",
+            "avg_inventory": "מלאי ממוצע",
+        })
+        st.dataframe(rtl_cols(sim_df), hide_index=True, width='stretch')
 
 # ---------- לשונית טיוטות ----------
 with tab_req:
