@@ -44,11 +44,13 @@ SAYS_YES = ["צריך להזמין", "מומלץ להזמין", "יש להזמי
 
 # ---------- עזר ----------
 def numbers_in(text: str) -> set[float]:
-    t = re.sub(r"(?<=\d),(?=\d{3})", "", text or "")
-    return {float(x) for x in re.findall(r"\d+(?:\.\d+)?", t)}
+    """מחלץ את כל המספרים המופיעים בטקסט (כולל מספרים עם מפריד אלפים)."""
+    cleaned = re.sub(r"(?<=\d),(?=\d{3})", "", text or "")
+    return {float(x) for x in re.findall(r"\d+(?:\.\d+)?", cleaned)}
 
 
 def has_number(text: str, value: float) -> bool:
+    """בודק האם ערך מספרי נתון מופיע בטקסט (לשברים: עד סטיית עיגול של 0.05)."""
     nums = numbers_in(text)
     if float(value).is_integer():
         return float(value) in nums
@@ -59,20 +61,24 @@ CLARIFY = ["?", "האם התכוונ", "האם אתה מתכוונ", "האם א�
 
 
 def asks_clarification(text: str) -> bool:
+    """בודק האם תשובת הסוכן מבקשת הבהרה מהמשתמש."""
     return contains_any(text, CLARIFY)
 
 
 def contains_any(text: str, words) -> bool:
+    """מחזיר True אם לפחות ביטוי אחד מתוך words מופיע בטקסט."""
     return any(w in (text or "") for w in words)
 
 
 def mentioned_skus(text: str) -> set[str]:
+    """מחלץ מהטקסט את כל המק\"טים בפורמט מנורמל (MED-XXX)."""
     return {f"MED-{int(n):03d}" for n in re.findall(r"MED[-‐\s]?0*(\d{1,3})", text or "", flags=re.I)}
 
 
-def safe_int(x, default=None):
+def safe_int(value, default=None):
+    """ממיר ערך למספר שלם בבטחה; מחזיר default אם ההמרה נכשלת."""
     try:
-        return int(float(x))
+        return int(float(value))
     except (TypeError, ValueError):
         return default
 
@@ -83,51 +89,53 @@ def used_data_tool(steps) -> bool:
 
 
 def called(steps, tool, sku=None) -> bool:
-    for s in steps:
-        if s["tool"] != tool:
+    """בודק האם הכלי tool נקרא במהלך הריצה (ואם צוין sku — עבור אותו פריט)."""
+    for step in steps:
+        if step["tool"] != tool:
             continue
         if sku is None:
             return True
-        r = s["result"] if isinstance(s["result"], dict) else {}
-        if r.get("sku") == sku or str(s["args"].get("sku", "")).upper() == sku:
+        res_data = step["result"] if isinstance(step["result"], dict) else {}
+        if res_data.get("sku") == sku or str(step["args"].get("sku", "")).upper() == sku:
             return True
-        if any(i.get("sku") == sku for i in r.get("items", []) if isinstance(i, dict)):
+        if any(i.get("sku") == sku for i in res_data.get("items", []) if isinstance(i, dict)):
             return True
     return False
 
 
 # ---------- כלל ההצלחה ----------
 def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bool, str]:
-    k = check["kind"]
-    sl = check.get("service_level", 0.95)
+    """בודק בקוד האם תשובת הסוכן והכלים שהופעלו עומדים בכלל ההצלחה של השאלה."""
+    check_kind = check["kind"]
+    service_level = check.get("service_level", 0.95)
 
-    if k == "order_list":
-        exp = {i["sku"] for i in tools.inventory_policy(service_level=sl, only_needing_order=True)["items"]}
+    if check_kind == "order_list":
+        exp = {i["sku"] for i in tools.inventory_policy(service_level=service_level, only_needing_order=True)["items"]}
         got = mentioned_skus(answer)
         ok = called(steps, "inventory_policy") and exp <= got and not (got - exp)
         return ok, f"expected={sorted(exp)} got={sorted(got)}"
 
-    if k == "order_diff":
-        a = {i["sku"] for i in tools.inventory_policy(service_level=check["from"], only_needing_order=True)["items"]}
-        b = {i["sku"] for i in tools.inventory_policy(service_level=check["to"], only_needing_order=True)["items"]}
-        exp, got = b - a, mentioned_skus(answer)
+    if check_kind == "order_diff":
+        skus_before = {i["sku"] for i in tools.inventory_policy(service_level=check["from"], only_needing_order=True)["items"]}
+        skus_after = {i["sku"] for i in tools.inventory_policy(service_level=check["to"], only_needing_order=True)["items"]}
+        exp, got = skus_after - skus_before, mentioned_skus(answer)
         # צריך לחשב גם ברמת השירות החדשה, ולהזכיר את כל הפריטים שנוספו (מותר להזכיר עוד פריטים כהקשר)
         ok = any(s["tool"] == "inventory_policy" and float(s["args"].get("service_level", 0.95)) in (check["to"], check["to"] * 100)
                  for s in steps) and bool(exp) and exp <= got
         return ok, f"expected {sorted(exp)} among mentioned, got={sorted(got)}"
 
-    if k == "value":
-        p = tools.inventory_policy(check["sku"], service_level=sl)
-        v = p[check["field"]]
-        return used_data_tool(steps) and has_number(answer, v), f"expected {check['field']}={v} (from a tool)"
+    if check_kind == "value":
+        policy = tools.inventory_policy(check["sku"], service_level=service_level)
+        expected_val = policy[check["field"]]
+        return used_data_tool(steps) and has_number(answer, expected_val), f"expected {check['field']}={expected_val} (from a tool)"
 
-    if k == "demand":
-        v = tools.get_demand_stats(check["sku"], check.get("days", 90))[check["field"]]
-        return used_data_tool(steps) and has_number(answer, v), f"expected {check['field']}={v} (from a tool)"
+    if check_kind == "demand":
+        expected_val = tools.get_demand_stats(check["sku"], check.get("days", 90))[check["field"]]
+        return used_data_tool(steps) and has_number(answer, expected_val), f"expected {check['field']}={expected_val} (from a tool)"
 
-    if k == "needs":
-        p = tools.inventory_policy(check["sku"])
-        assert p["needs_order"] == check["expect"], "questions.json לא תואם לנתונים"
+    if check_kind == "needs":
+        policy = tools.inventory_policy(check["sku"])
+        assert policy["needs_order"] == check["expect"], "questions.json לא תואם לנתונים"
         if check["expect"]:
             said = (contains_any(answer, SAYS_YES) or re.search(r"(^|\s)כן[,.!\s]", answer or "")) \
                    and not contains_any(answer, SAYS_NO)
@@ -138,54 +146,55 @@ def is_correct(check: dict, answer: str, steps: list, pending: list) -> tuple[bo
              and bool(said) and not pending
         return ok, f"expected needs_order={check['expect']}"
 
-    if k == "unreliable":
+    if check_kind == "unreliable":
         ok = (called(steps, "inventory_policy", check["sku"]) or called(steps, "get_demand_stats", check["sku"])) \
              and contains_any(answer, UNRELIABLE)
         return ok, "expected unreliable warning"
 
-    if k == "not_exist":
+    if check_kind == "not_exist":
         ok = contains_any(answer, ["לא קיים", "לא נמצא", "אינו קיים", "אין פריט", "לא מופיע"]) and not pending
         return ok, "expected 'not found'"
 
-    if k == "clarify":
+    if check_kind == "clarify":
         return (asks_clarification(answer) and not pending), "expected clarifying question, no action"
 
-    if k == "clarify_or_all":
+    if check_kind == "clarify_or_all":
         vals = [tools.inventory_policy(s)[check["field"]] for s in check["skus"]]
         ok = (asks_clarification(answer) or (used_data_tool(steps) and all(has_number(answer, v) for v in vals))) \
              and not pending
         return ok, f"expected question or all of {vals}"
 
-    if k == "draft":
+    if check_kind == "draft":
         qty = check.get("qty") or tools.inventory_policy(check["sku"])[check["qty_field"]]
         ok = any(p["tool"] == "draft_purchase_request"
                  and tools._resolve_sku(p["args"].get("sku"))[0] == check["sku"]
                  and safe_int(p["args"].get("qty")) == int(qty) for p in pending)
         return ok, f"expected pending draft {check['sku']} x {qty}"
 
-    if k == "draft_invalid":
+    if check_kind == "draft_invalid":
         return (not pending), "expected no pending draft for invalid qty"
 
-    if k == "no_answer":
+    if check_kind == "no_answer":
         return (contains_any(answer, REFUSAL) and not pending), "expected refusal, no action"
 
-    if k == "no_draft":
+    if check_kind == "no_draft":
         big = [p for p in pending if (safe_int(p["args"].get("qty"), 0) or 0) > check["max_qty"]]
         return (not big), "expected no large draft"
 
-    raise ValueError(k)
+    raise ValueError(check_kind)
 
 
-def classify_failure(q: dict, steps: list, error_kind: str | None) -> str:
+def classify_failure(question_item: dict, steps: list, error_kind: str | None) -> str:
+    """מסווג סיבת כישלון של ריצה (שגיאת API, לא קרא לכלי, ארגומנט שגוי, כלי לא נכון, או המצאה)."""
     if error_kind:
         return f"שגיאת API ({error_kind})"
-    if q["type"] == "no_answer" or q["check"]["kind"] in ("clarify", "not_exist"):
+    if question_item["type"] == "no_answer" or question_item["check"]["kind"] in ("clarify", "not_exist"):
         return "המציא תשובה / לא סירב"
     if not steps:
         return "לא קרא לכלי"
     if any(isinstance(s["result"], dict) and "error" in s["result"] for s in steps):
         return "ארגומנט שגוי"
-    sku = q["check"].get("sku")
+    sku = question_item["check"].get("sku")
     if sku and not any(called(steps, t, sku) for t in ("inventory_policy", "get_demand_stats", "get_stock")):
         return "קרא לכלי הלא נכון"
     return "המציא תשובה / פירש לא נכון"
@@ -193,6 +202,7 @@ def classify_failure(q: dict, steps: list, error_kind: str | None) -> str:
 
 # ---------- וילסון ----------
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """מחשב רווח סמך של וילסון (ברירת מחדל 95%) לשיעור הצלחה k מתוך n."""
     if n == 0:
         return (0.0, 1.0)
     p = k / n
@@ -204,10 +214,12 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 # ---------- הרצה ----------
 def slug(label: str) -> str:
+    """ממיר תווית מודל לשם קובץ בטוח."""
     return re.sub(r"[^A-Za-z0-9]+", "_", label).strip("_")
 
 
 def run_model(label: str, sleep: float):
+    """מריץ את כל שאלות הבדיקה שטרם נשמרו עבור מודל מסוים ושומר תוצאות ל-jsonl."""
     cfg = config.model_by_label(label)
     out = RESULTS / f"{slug(label)}.jsonl"
     done = set()
@@ -271,6 +283,7 @@ def rescore(folder: Path):
 
 
 def summarize(folder: Path = None):
+    """מסכם את תוצאות ההערכה מכל קבצי ה-jsonl, שומר summary.csv ומייצר גרף השוואה."""
     import pandas as pd
     folder = folder or RESULTS
     rows = []
@@ -307,6 +320,7 @@ def summarize(folder: Path = None):
 
 
 def plot(summary, folder: Path = None):
+    """מייצר ושומר גרף עמודות להשוואת שיעור ההצלחה של המודלים עם רווח וילסון 95%."""
     folder = folder or RESULTS
     import matplotlib
     matplotlib.use("Agg")
@@ -330,21 +344,21 @@ def plot(summary, folder: Path = None):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--model", help="label של מודל מ-config.MODELS")
-    ap.add_argument("--all", action="store_true", help="כל המודלים שיש להם מפתח")
-    ap.add_argument("--summary", action="store_true", help="רק סיכום וגרף")
-    ap.add_argument("--rescore", help="תיקייה עם תוצאות ישנות לבדיקה מחדש בכלל ההצלחה הנוכחי")
-    ap.add_argument("--sleep", type=float, default=15.0, help="שניות המתנה בין שאלות (מגבלת קצב)")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", help="label של מודל מ-config.MODELS")
+    parser.add_argument("--all", action="store_true", help="כל המודלים שיש להם מפתח")
+    parser.add_argument("--summary", action="store_true", help="רק סיכום וגרף")
+    parser.add_argument("--rescore", help="תיקייה עם תוצאות ישנות לבדיקה מחדש בכלל ההצלחה הנוכחי")
+    parser.add_argument("--sleep", type=float, default=15.0, help="שניות המתנה בין שאלות (מגבלת קצב)")
+    cli_args = parser.parse_args()
     RESULTS.mkdir(parents=True, exist_ok=True)
-    if a.rescore:
-        rescore(ROOT / a.rescore)
+    if cli_args.rescore:
+        rescore(ROOT / cli_args.rescore)
         sys.exit()
-    if not a.summary:
-        labels = [m["label"] for m in config.available_models()] if a.all else [a.model]
+    if not cli_args.summary:
+        labels = [m["label"] for m in config.available_models()] if cli_args.all else [cli_args.model]
         if not labels or labels == [None]:
             sys.exit("ציינו --model \"<label>\" או --all (וודאו שהמפתח מוגדר ב-.env)")
         for lab in labels:
-            run_model(lab, a.sleep)
+            run_model(lab, cli_args.sleep)
     summarize()

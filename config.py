@@ -57,9 +57,10 @@ def get_secret(name: str):
 
 
 def model_by_label(label: str) -> dict:
-    for m in MODELS:
-        if m["label"] == label:
-            return m
+    """מחזיר את הגדרת המודל מתוך MODELS לפי התווית שמוצגת בממשק."""
+    for model_cfg in MODELS:
+        if model_cfg["label"] == label:
+            return model_cfg
     raise KeyError(label)
 
 
