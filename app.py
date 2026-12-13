@@ -22,14 +22,15 @@ st.markdown("""
     direction: rtl; text-align: right; }
 [data-baseweb="tab-list"] { direction: rtl; }
 [data-testid="stChatInput"] textarea { direction: rtl; text-align: right; }
-/* כרטיסי ה-KPI בסימולציית 90 יום: ממורכזים (כותרת + אייקון עזרה + מספר) */
+/* כרטיסי ה-KPI: ממורכזים (כותרת + אייקון עזרה + מספר) */
+.st-key-order_kpis [data-testid="stMetric"], .st-key-order_kpis [data-testid="stMetric"] *,
 .st-key-sim_kpis [data-testid="stMetric"], .st-key-sim_kpis [data-testid="stMetric"] * {
     text-align: center !important; justify-content: center !important; }
-.st-key-sim_kpis [data-testid="stMetricLabel"] {
+.st-key-order_kpis [data-testid="stMetricLabel"], .st-key-sim_kpis [data-testid="stMetricLabel"] {
     display: flex !important; align-items: center !important; justify-content: center !important; gap: 0.35rem !important; }
-.st-key-sim_kpis [data-testid="stMetricLabel"] > * {
+.st-key-order_kpis [data-testid="stMetricLabel"] > *, .st-key-sim_kpis [data-testid="stMetricLabel"] > * {
     width: auto !important; flex: 0 1 auto !important; }
-.st-key-sim_kpis [data-testid="stMetricLabel"] * {
+.st-key-order_kpis [data-testid="stMetricLabel"] *, .st-key-sim_kpis [data-testid="stMetricLabel"] * {
     white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
 /* קוד ו-JSON נשארים משמאל לימין, אחרת הסוגריים מתהפכים */
 code, pre, [data-testid="stJson"], [data-testid="stJson"] * { direction: ltr !important; text-align: left !important; }
@@ -218,6 +219,18 @@ with tab_order:
         st.success("אין פריטים שצריך להזמין.")
     else:
         df = pd.DataFrame(pol["items"])
+        # החלוקה זהה לתיבות הסימון בטבלה: אמין = מסומן מראש, לא אמין (מעט היסטוריה) = לא מסומן
+        unreliable = df[~df["reliable"]]
+        n_unreliable = len(unreliable)
+        n_reliable = pol["count"] - n_unreliable
+        m1, m2, m3 = st.container(key="order_kpis").columns(3)
+        m1.metric("📦 פריטים מתחת לנקודת הזמנה", pol["count"],
+                  help="פריטים שבהם מלאי + בהזמנה לא עולה על נקודת ההזמנה (ROP), לפי רמת השירות שנבחרה.")
+        m2.metric("✅ מאושרים אוטומטית", n_reliable,
+                  help="לפחות 30 ימי היסטוריית ביקוש. מסומנים מראש בטבלה.")
+        m3.metric("⚠️ דורשים אימות", n_unreliable,
+                  help="פחות מ-30 ימי היסטוריית ביקוש. לא מסומנים מראש: כדאי לבדוק את הכמות לפני שמזמינים.")
+
         df["reason"] = df.apply(lambda r: f"מלאי+בהזמנה ({r.on_hand + r.on_order}) לא מעל נקודת ההזמנה ({r.reorder_point})", axis=1)
         df["notes"] = df["notes"].map(lambda v: " ".join(v))
         df.insert(0, "בחר", df["reliable"])  # פריט לא אמין לא מסומן כברירת מחדל
@@ -250,10 +263,14 @@ with tab_order:
 
 # ---------- לשונית פריט ----------
 with tab_item:
-    names = {f"{r.sku} · {r.name}": r.sku for r in tools.ITEMS.itertuples()}
-    pick = st.selectbox("בחרו פריט", list(names))
+    needing_skus = {i["sku"] for i in pol["items"]}
+    ordered_items = sorted(tools.ITEMS.itertuples(), key=lambda r: (r.sku not in needing_skus, r.sku))
+    names = {f"{'🔴' if r.sku in needing_skus else '🟢'} {r.sku} · {r.name}": r.sku for r in ordered_items}
+    pick = st.selectbox("בחרו פריט (פריטים שדורשים הזמנה מופיעים ראשונים)", list(names))
     sku = names[pick]
     p = tools.inventory_policy(sku, service_level=service)
+    status_txt = f"🔴 נדרשת הזמנה (כמות מומלצת: {p['recommended_qty']})" if p["needs_order"] else "🟢 מלאי תקין"
+    st.caption(f"יחידת ספירה: **{p['unit']}** · זמן אספקה: **{p['lead_time_days']} ימים** · סטטוס: **{status_txt}**")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("במלאי + בהזמנה", p["inventory_position"])
     c2.metric("נקודת הזמנה (ROP)", p["reorder_point"])
@@ -285,9 +302,9 @@ with tab_item:
     else:
         fig2.add_scatter(x=days, y=proj, name="מלאי צפוי (אין הזמנה פתוחה)", line=dict(color="#1f4e79", width=2))
     fig2.add_hline(y=p["reorder_point"], line_dash="dash", line_color="#c0392b",
-                   annotation_text="נקודת הזמנה (ROP)", annotation_position="top left")
+                   annotation_text=f"נקודת הזמנה (ROP): {p['reorder_point']}", annotation_position="top left")
     fig2.add_hline(y=p["safety_stock"], line_dash="dot", line_color="#e67e22",
-                   annotation_text="מלאי ביטחון", annotation_position="top left")
+                   annotation_text=f"מלאי ביטחון: {p['safety_stock']}", annotation_position="top left")
     fig2.update_layout(title="מלאי מול נקודת ההזמנה (30 הימים הבאים)", xaxis_title="ימים מהיום",
                        height=320, margin=dict(t=40, b=20))
     rtl_fig(fig2)
