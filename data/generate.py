@@ -85,47 +85,48 @@ BORDERLINE_99 = {"MED-022"}
 
 
 def main():
+    """Generate deterministic synthetic CSV datasets (items.csv, stock.csv, demand.csv) using a fixed seed."""
     rng = np.random.default_rng(SEED)
     dates = pd.date_range(END_DATE - pd.Timedelta(days=HISTORY_DAYS - 1), END_DATE, freq="D")
 
     items_rows, demand_rows = [], []
-    for sku, name, unit, cost, order_cost, lead, mean in ITEMS:
+    for sku, name, unit, cost, order_cost, lead_time, mean_demand in ITEMS:
         items_rows.append(dict(sku=sku, name=name, unit=unit, unit_cost=cost,
                                order_cost=order_cost, holding_rate=HOLDING_RATE,
-                               lead_time_days=lead))
+                               lead_time_days=lead_time))
         item_dates = dates[-10:] if sku == NEW_ITEM else dates
-        for i, d in enumerate(item_dates):
+        for day in item_dates:
             if sku == NO_DEMAND_ITEM:
-                q = 0
+                daily_qty = 0
             else:
-                lam = mean
-                if d.dayofweek in (4, 5):  # שישי-שבת: פחות פעילות
-                    lam *= 0.6
-                if sku == SEASONAL_ITEM and d > END_DATE - pd.Timedelta(days=30):
-                    lam *= 3.5  # עונת שפעת
-                q = int(rng.poisson(lam))
-            demand_rows.append(dict(date=d.date().isoformat(), sku=sku, qty=q))
+                expected_demand = mean_demand
+                if day.dayofweek in (4, 5):  # שישי-שבת: פחות פעילות
+                    expected_demand *= 0.6
+                if sku == SEASONAL_ITEM and day > END_DATE - pd.Timedelta(days=30):
+                    expected_demand *= 3.5  # עונת שפעת
+                daily_qty = int(rng.poisson(expected_demand))
+            demand_rows.append(dict(date=day.date().isoformat(), sku=sku, qty=daily_qty))
 
     items = pd.DataFrame(items_rows)
     demand = pd.DataFrame(demand_rows)
 
     # מלאי: מחשבים ROP "אמיתי" (95%, 90 יום) כדי לקבוע מלאי שיוצר את המקרים הרצויים
     stock_rows = []
-    for it in items.itertuples():
-        d = demand[demand.sku == it.sku].tail(90).qty
-        dbar, sd = d.mean(), d.std(ddof=1) if len(d) > 1 else 0.0
-        rop = dbar * it.lead_time_days + 1.65 * sd * math.sqrt(it.lead_time_days)
-        if it.sku == NO_DEMAND_ITEM:
+    for item in items.itertuples():
+        recent_demand = demand[demand.sku == item.sku].tail(90).qty
+        dbar, sd = recent_demand.mean(), recent_demand.std(ddof=1) if len(recent_demand) > 1 else 0.0
+        rop = dbar * item.lead_time_days + 1.65 * sd * math.sqrt(item.lead_time_days)
+        if item.sku == NO_DEMAND_ITEM:
             on_hand, on_order = 6, 0
-        elif it.sku in FORCE_LOW:
+        elif item.sku in FORCE_LOW:
             on_hand, on_order = int(rop * rng.uniform(0.35, 0.8)), 0
-        elif it.sku in BORDERLINE_99:
+        elif item.sku in BORDERLINE_99:
             on_hand, on_order = int(rop * 1.04), 0
-        elif it.sku in COVERED_BY_ORDER:
+        elif item.sku in COVERED_BY_ORDER:
             on_hand, on_order = int(rop * 0.5), int(rop * 1.2)
         else:
             on_hand, on_order = int(rop * rng.uniform(1.3, 2.6)), 0
-        stock_rows.append(dict(sku=it.sku, on_hand=on_hand, on_order=on_order))
+        stock_rows.append(dict(sku=item.sku, on_hand=on_hand, on_order=on_order))
     stock = pd.DataFrame(stock_rows)
 
     items.to_csv(OUT / "items.csv", index=False, encoding="utf-8")

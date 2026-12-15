@@ -55,28 +55,30 @@ class AgentResult:
 
 
 def make_client(model_cfg: dict) -> OpenAI:
-    prov = config.PROVIDERS[model_cfg["provider"]]
-    key = config.get_secret(prov["key_env"])
-    if not key:
-        raise ValueError(f"missing {prov['key_env']}")  # יטופל ב-run_agent
-    return OpenAI(base_url=prov["base_url"], api_key=key, max_retries=1, timeout=60)
+    """Create an OpenAI-compatible SDK client for the model's configured provider and API key."""
+    provider_cfg = config.PROVIDERS[model_cfg["provider"]]
+    api_key = config.get_secret(provider_cfg["key_env"])
+    if not api_key:
+        raise ValueError(f"missing {provider_cfg['key_env']}")  # יטופל ב-run_agent
+    return OpenAI(base_url=provider_cfg["base_url"], api_key=api_key, max_retries=1, timeout=60)
 
 
-def _parse_args(raw):
-    if raw is None or raw == "":
+def _parse_tool_args(raw_args):
+    """Parse tool call arguments from JSON into a dict, marking malformed payloads with _invalid."""
+    if raw_args is None or raw_args == "":
         return {}
-    if isinstance(raw, dict):
-        return raw
+    if isinstance(raw_args, dict):
+        return raw_args
     try:
-        val = json.loads(raw)
-        return val if isinstance(val, dict) else {"_invalid": raw}
+        parsed = json.loads(raw_args)
+        return parsed if isinstance(parsed, dict) else {"_invalid": raw_args}
     except json.JSONDecodeError:
-        return {"_invalid": raw}
+        return {"_invalid": raw_args}
 
 
 def run_agent(question: str, model_cfg: dict, history: list | None = None,
               client: OpenAI | None = None, max_steps: int = config.MAX_STEPS) -> AgentResult:
-    """מריץ את הסוכן על שאלה אחת. history = [{"role": "user"/"assistant", "content": str}, ...]"""
+    """Run the agent loop on a single user question. history = [{"role": "user"/"assistant", "content": str}, ...]."""
     res = AgentResult()
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages += [m for m in (history or []) if m.get("role") in ("user", "assistant")]
@@ -107,36 +109,36 @@ def run_agent(question: str, model_cfg: dict, history: list | None = None,
         msg = resp.choices[0].message
         tool_calls = msg.tool_calls or []
         if not tool_calls:
-            res.answer = _clean(msg.content)
+            res.answer = _strip_think_tags(msg.content)
             return res
 
         messages.append({
             "role": "assistant",
             "content": msg.content or "",
-            "tool_calls": [{"id": tc.id, "type": "function",
-                            "function": {"name": tc.function.name,
-                                         "arguments": tc.function.arguments or "{}"}}
-                           for tc in tool_calls],
+            "tool_calls": [{"id": tool_call.id, "type": "function",
+                            "function": {"name": tool_call.function.name,
+                                         "arguments": tool_call.function.arguments or "{}"}}
+                           for tool_call in tool_calls],
         })
-        for tc in tool_calls:
-            name = tc.function.name
-            args = _parse_args(tc.function.arguments)
+        for tool_call in tool_calls:
+            tool_name = tool_call.function.name
+            args = _parse_tool_args(tool_call.function.arguments)
             if "_invalid" in args:
-                result = {"error": "הארגומנטים לא היו JSON תקין. נסה שוב."}
-            elif name in WRITE_TOOLS:
-                v = validate_purchase_request(args.get("sku"), args.get("qty"))
-                if "error" in v:  # ארגומנטים לא תקינים: לא מציגים כפתור "אשר"
-                    result = v
+                tool_result = {"error": "הארגומנטים לא היו JSON תקין. נסה שוב."}
+            elif tool_name in WRITE_TOOLS:
+                validation = validate_purchase_request(args.get("sku"), args.get("qty"))
+                if "error" in validation:  # ארגומנטים לא תקינים: לא מציגים כפתור "אשר"
+                    tool_result = validation
                 else:
-                    args = {**args, **v}
-                    res.pending.append({"tool": name, "args": args})
-                    result = {"status": "pending_user_approval",
-                              "message": "הפעולה הוצגה למשתמש וממתינה ללחיצה על 'אשר'. עדיין לא נוצרה."}
+                    args = {**args, **validation}
+                    res.pending.append({"tool": tool_name, "args": args})
+                    tool_result = {"status": "pending_user_approval",
+                                   "message": "הפעולה הוצגה למשתמש וממתינה ללחיצה על 'אשר'. עדיין לא נוצרה."}
             else:
-                result = call_tool(name, args)
-            res.steps.append({"tool": name, "args": args, "result": result})
-            messages.append({"role": "tool", "tool_call_id": tc.id,
-                             "content": json.dumps(result, ensure_ascii=False)})
+                tool_result = call_tool(tool_name, args)
+            res.steps.append({"tool": tool_name, "args": args, "result": tool_result})
+            messages.append({"role": "tool", "tool_call_id": tool_call.id,
+                             "content": json.dumps(tool_result, ensure_ascii=False)})
 
     res.error = "הסוכן לא הגיע לתשובה סופית במספר הצעדים המותר."
     res.error_kind = "max_steps"
@@ -144,7 +146,7 @@ def run_agent(question: str, model_cfg: dict, history: list | None = None,
 
 
 def _chat_with_retry(client, model, messages, res: AgentResult):
-    """בקשה אחת למודל. ניסיון חוזר אחד אם המודל ייצר קריאת כלי פגומה (400)."""
+    """Send a single chat completion request, retrying once on malformed tool-call 400 errors."""
     for attempt in range(2):
         res.n_requests += 1
         try:
@@ -159,7 +161,7 @@ def _chat_with_retry(client, model, messages, res: AgentResult):
             time.sleep(1)
 
 
-def _clean(text) -> str:
-    """מסיר בלוקי <think> שחלק מהמודלים (Qwen) מחזירים בתוך התשובה."""
+def _strip_think_tags(text) -> str:
+    """Remove <think>...</think> blocks emitted by reasoning models such as Qwen."""
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
     return text.strip()

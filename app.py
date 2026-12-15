@@ -63,11 +63,13 @@ if "pending_q" not in st.session_state:
 
 
 def new_chat():
+    """Reset the chat message history and any pending example question in session state."""
     st.session_state.messages = []
     st.session_state.pending_q = None
 
 
-def to_df(rows):
+def format_results_table(rows):
+    """Format a list of tool result records into a localized Hebrew RTL DataFrame."""
     df = pd.DataFrame(rows)
     if "unit" in df and "name" in df:  # היחידה נכנסת לשם הפריט, למשל "מזרק 5 מ"ל (קופסה 100)"
         df["name"] = [n if u == "יחידה" else f"{n} ({u})" for n, u in zip(df["name"], df["unit"])]
@@ -91,12 +93,12 @@ def to_df(rows):
 
 
 def rtl_cols(df):
-    """טבלאות של Streamlit נמתחות משמאל לימין; הופכים את סדר העמודות כדי שהעמודה הראשונה תהיה מימין."""
+    """Reverse DataFrame column order so the primary column appears on the right in RTL layouts."""
     return df[df.columns[::-1]]
 
 
 def rtl_fig(fig):
-    """גרף מימין לשמאל: ציר הזמן מתחיל מימין, ציר Y בצד ימין, כותרת ומקרא מימין."""
+    """Configure a Plotly figure for RTL display (reversed x-axis, right-side y-axis, right-aligned title and legend)."""
     fig.update_layout(
         title=dict(x=1, xanchor="right"),
         legend=dict(orientation="h", x=1, xanchor="right", y=-0.25),
@@ -108,22 +110,22 @@ def rtl_fig(fig):
 
 
 def result_table(steps):
-    """טבלה מתוצאת הכלי האחרון שמחזיר רשימה או מספרים."""
-    for s in reversed(steps):
-        r = s["result"]
-        if not isinstance(r, dict) or "error" in r:
+    """Extract a display DataFrame from the most recent successful tool call that returned tabular or numeric data."""
+    for step in reversed(steps):
+        tool_result = step["result"]
+        if not isinstance(tool_result, dict) or "error" in tool_result:
             continue
-        if isinstance(r.get("items"), list) and r["items"]:
-            return to_df(r["items"])
-        if s["tool"] == "inventory_policy" and "reorder_point" in r:
+        if isinstance(tool_result.get("items"), list) and tool_result["items"]:
+            return format_results_table(tool_result["items"])
+        if step["tool"] == "inventory_policy" and "reorder_point" in tool_result:
             keep = ["sku", "name", "on_hand", "on_order", "mean_daily_demand", "std_daily_demand",
                     "lead_time_days", "safety_stock", "reorder_point", "eoq", "needs_order",
                     "recommended_qty", "reliable", "notes"]
-            return to_df([{k: r[k] for k in keep}])
-        if s["tool"] == "get_demand_stats" and "mean_daily_demand" in r:
+            return format_results_table([{k: tool_result[k] for k in keep}])
+        if step["tool"] == "get_demand_stats" and "mean_daily_demand" in tool_result:
             keep = ["sku", "name", "days_with_data", "mean_daily_demand", "std_daily_demand",
                     "total_demand", "reliable"]
-            return to_df([{k: r[k] for k in keep}])
+            return format_results_table([{k: tool_result[k] for k in keep}])
     return None
 
 
@@ -154,42 +156,44 @@ with tab_chat:
         if c.button(label, width='stretch', help=q):
             st.session_state.pending_q = q
 
-    for i, m in enumerate(st.session_state.messages):
-        with st.chat_message(m["role"]):
-            if m.get("error"):
-                st.error(m["error"])
-            if m.get("content"):
-                st.markdown(m["content"])
-            if m.get("table") is not None:
-                st.dataframe(m["table"], hide_index=True, width='stretch')
-            if m.get("steps"):
-                with st.expander(f"🔧 צעדי הסוכן ({len(m['steps'])} קריאות לכלים)"):
-                    for j, s in enumerate(m["steps"], 1):
-                        st.markdown(f"**{j}. `{s['tool']}`**")
+    for i, msg in enumerate(st.session_state.messages):
+        with st.chat_message(msg["role"]):
+            if msg.get("error"):
+                st.error(msg["error"])
+            if msg.get("content"):
+                st.markdown(msg["content"])
+            if msg.get("table") is not None:
+                st.dataframe(msg["table"], hide_index=True, width='stretch')
+            if msg.get("steps"):
+                with st.expander(f"🔧 צעדי הסוכן ({len(msg['steps'])} קריאות לכלים)"):
+                    for j, step in enumerate(msg["steps"], 1):
+                        st.markdown(f"**{j}. `{step['tool']}`**")
                         st.markdown("ארגומנטים:")
-                        st.json(s["args"], expanded=False)
+                        st.json(step["args"], expanded=False)
                         st.markdown("תוצאה:")
-                        st.json(s["result"], expanded=False)
-            for k, p in enumerate(m.get("pending", [])):
-                a = p["args"]
+                        st.json(step["result"], expanded=False)
+            for k, pending_action in enumerate(msg.get("pending", [])):
+                action_args = pending_action["args"]
                 box = st.container(border=True)
-                box.markdown(f"**פעולה ממתינה לאישור:** טיוטת הזמנה ל-`{a.get('sku')}`, "
-                             f"כמות **{a.get('qty')}**  \nנימוק: {a.get('reason', '')}")
-                if p.get("status") == "approved":
-                    box.success(f"אושר ונרשם: {p['outcome'].get('request_id')}")
-                elif p.get("status") == "rejected":
+                box.markdown(f"**פעולה ממתינה לאישור:** טיוטת הזמנה ל-`{action_args.get('sku')}`, "
+                             f"כמות **{action_args.get('qty')}**  \nנימוק: {action_args.get('reason', '')}")
+                if pending_action.get("status") == "approved":
+                    box.success(f"אושר ונרשם: {pending_action['outcome'].get('request_id')}")
+                elif pending_action.get("status") == "rejected":
                     box.info("בוטל. לא נרשם דבר.")
-                elif p.get("status") == "failed":
-                    box.error(p["outcome"].get("error"))
+                elif pending_action.get("status") == "failed":
+                    box.error(pending_action["outcome"].get("error"))
                 else:
-                    b1, b2 = box.columns(2)
-                    if b1.button("✅ אשר", key=f"ok_{i}_{k}"):
-                        out = tools.draft_purchase_request(a.get("sku"), a.get("qty"), a.get("reason", ""))
-                        p["status"] = "failed" if "error" in out else "approved"
-                        p["outcome"] = out
+                    approve_col, cancel_col = box.columns(2)
+                    if approve_col.button("✅ אשר", key=f"ok_{i}_{k}"):
+                        outcome = tools.draft_purchase_request(
+                            action_args.get("sku"), action_args.get("qty"), action_args.get("reason", "")
+                        )
+                        pending_action["status"] = "failed" if "error" in outcome else "approved"
+                        pending_action["outcome"] = outcome
                         st.rerun()
-                    if b2.button("❌ בטל", key=f"no_{i}_{k}"):
-                        p["status"] = "rejected"
+                    if cancel_col.button("❌ בטל", key=f"no_{i}_{k}"):
+                        pending_action["status"] = "rejected"
                         st.rerun()
 
     typed = st.chat_input("כתבו שאלה...")
@@ -268,47 +272,48 @@ with tab_item:
     names = {f"{'🔴' if r.sku in needing_skus else '🟢'} {r.sku} · {r.name}": r.sku for r in ordered_items}
     pick = st.selectbox("בחרו פריט (פריטים שדורשים הזמנה מופיעים ראשונים)", list(names))
     sku = names[pick]
-    p = tools.inventory_policy(sku, service_level=service)
-    status_txt = f"🔴 נדרשת הזמנה (כמות מומלצת: {p['recommended_qty']})" if p["needs_order"] else "🟢 מלאי תקין"
-    st.caption(f"יחידת ספירה: **{p['unit']}** · זמן אספקה: **{p['lead_time_days']} ימים** · סטטוס: **{status_txt}**")
+    policy = tools.inventory_policy(sku, service_level=service)
+    status_txt = f"🔴 נדרשת הזמנה (כמות מומלצת: {policy['recommended_qty']})" if policy["needs_order"] else "🟢 מלאי תקין"
+    st.caption(f"יחידת ספירה: **{policy['unit']}** · זמן אספקה: **{policy['lead_time_days']} ימים** · סטטוס: **{status_txt}**")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("במלאי + בהזמנה", p["inventory_position"])
-    c2.metric("נקודת הזמנה (ROP)", p["reorder_point"])
-    c3.metric("מלאי ביטחון", p["safety_stock"])
-    c4.metric("EOQ", p["eoq"])
-    for n in p["notes"]:
-        st.warning(n)
+    c1.metric("במלאי + בהזמנה", policy["inventory_position"])
+    c2.metric("נקודת הזמנה (ROP)", policy["reorder_point"])
+    c3.metric("מלאי ביטחון", policy["safety_stock"])
+    c4.metric("EOQ", policy["eoq"])
+    for note in policy["notes"]:
+        st.warning(note)
 
     hist = tools.DEMAND[tools.DEMAND.sku == sku].sort_values("date")
-    fig = go.Figure()
-    fig.add_bar(x=hist.date, y=hist.qty, name="ביקוש יומי", marker_color="#9db4c0")
-    fig.add_scatter(x=hist.date, y=hist.qty.rolling(7, min_periods=1).mean(),
-                    name="ממוצע נע 7 ימים", line=dict(color="#1f4e79", width=2))
-    fig.update_layout(title="ביקוש היסטורי", height=320, margin=dict(t=40, b=20))
-    rtl_fig(fig)
-    st.plotly_chart(fig, width='stretch')
+    demand_fig = go.Figure()
+    demand_fig.add_bar(x=hist.date, y=hist.qty, name="ביקוש יומי", marker_color="#9db4c0")
+    demand_fig.add_scatter(x=hist.date, y=hist.qty.rolling(7, min_periods=1).mean(),
+                           name="ממוצע נע 7 ימים", line=dict(color="#1f4e79", width=2))
+    demand_fig.update_layout(title="ביקוש היסטורי", height=320, margin=dict(t=40, b=20))
+    rtl_fig(demand_fig)
+    st.plotly_chart(demand_fig, width='stretch')
 
     # תחזית מלאי פשוטה: ירידה בקצב הביקוש הממוצע, מול קו ROP.
     # ההזמנה הפתוחה (on_order) מניחים שתגיע בעוד זמן אספקה אחד (L ימים).
     days = list(range(0, 31))
-    rate, L = p["mean_daily_demand"], p["lead_time_days"]
-    proj = [max(0, p["on_hand"] - rate * d) for d in days]
-    proj_in = [max(0, p["on_hand"] + (p["on_order"] if d >= L else 0) - rate * d) for d in days]
-    fig2 = go.Figure()
-    if p["on_order"] > 0:
-        fig2.add_scatter(x=days, y=proj_in, name=f"מלאי צפוי כולל ההזמנה הפתוחה ({p['on_order']}, מגיעה ביום {L})",
-                         line=dict(color="#1f4e79", width=2))
-        fig2.add_scatter(x=days, y=proj, name="בלי ההזמנה הפתוחה", line=dict(color="#9db4c0", dash="dot"))
+    rate, L = policy["mean_daily_demand"], policy["lead_time_days"]
+    projected_stock = [max(0, policy["on_hand"] - rate * d) for d in days]
+    projected_with_order = [max(0, policy["on_hand"] + (policy["on_order"] if d >= L else 0) - rate * d) for d in days]
+    forecast_fig = go.Figure()
+    if policy["on_order"] > 0:
+        forecast_fig.add_scatter(x=days, y=projected_with_order,
+                                 name=f"מלאי צפוי כולל ההזמנה הפתוחה ({policy['on_order']}, מגיעה ביום {L})",
+                                 line=dict(color="#1f4e79", width=2))
+        forecast_fig.add_scatter(x=days, y=projected_stock, name="בלי ההזמנה הפתוחה", line=dict(color="#9db4c0", dash="dot"))
     else:
-        fig2.add_scatter(x=days, y=proj, name="מלאי צפוי (אין הזמנה פתוחה)", line=dict(color="#1f4e79", width=2))
-    fig2.add_hline(y=p["reorder_point"], line_dash="dash", line_color="#c0392b",
-                   annotation_text=f"נקודת הזמנה (ROP): {p['reorder_point']}", annotation_position="top left")
-    fig2.add_hline(y=p["safety_stock"], line_dash="dot", line_color="#e67e22",
-                   annotation_text=f"מלאי ביטחון: {p['safety_stock']}", annotation_position="top left")
-    fig2.update_layout(title="מלאי מול נקודת ההזמנה (30 הימים הבאים)", xaxis_title="ימים מהיום",
-                       height=320, margin=dict(t=40, b=20))
-    rtl_fig(fig2)
-    st.plotly_chart(fig2, width='stretch')
+        forecast_fig.add_scatter(x=days, y=projected_stock, name="מלאי צפוי (אין הזמנה פתוחה)", line=dict(color="#1f4e79", width=2))
+    forecast_fig.add_hline(y=policy["reorder_point"], line_dash="dash", line_color="#c0392b",
+                           annotation_text=f"נקודת הזמנה (ROP): {policy['reorder_point']}", annotation_position="top left")
+    forecast_fig.add_hline(y=policy["safety_stock"], line_dash="dot", line_color="#e67e22",
+                           annotation_text=f"מלאי ביטחון: {policy['safety_stock']}", annotation_position="top left")
+    forecast_fig.update_layout(title="מלאי מול נקודת ההזמנה (30 הימים הבאים)", xaxis_title="ימים מהיום",
+                               height=320, margin=dict(t=40, b=20))
+    rtl_fig(forecast_fig)
+    st.plotly_chart(forecast_fig, width='stretch')
 
 # ---------- לשונית סימולציית 90 יום (בונוס) ----------
 with tab_sim:
