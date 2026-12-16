@@ -32,6 +32,15 @@ st.markdown("""
     width: auto !important; flex: 0 1 auto !important; }
 .st-key-order_kpis [data-testid="stMetricLabel"] *, .st-key-sim_kpis [data-testid="stMetricLabel"] * {
     white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+/* ---------- עיצוב ---------- */
+.hero { background: linear-gradient(135deg, #0F766E 0%, #14B8A6 100%); color: #fff;
+    padding: 1.1rem 1.4rem; border-radius: 14px; margin-bottom: 0.8rem; }
+.hero h1 { color: #fff !important; font-size: 1.9rem; margin: 0; padding: 0; }
+.hero p { color: #E6FFFB !important; margin: 0.3rem 0 0 0; font-size: 0.98rem; }
+[data-testid="stMetric"] { background: #F0F7F6; border: 1px solid #CCE7E3; border-radius: 12px; padding: 0.6rem 0.8rem; }
+[data-baseweb="tab"] { font-weight: 600; }
+[data-testid="stSidebar"] { border-left: 1px solid #CCE7E3; }
+.st-key-examples button { border-radius: 999px; border-color: #99D5CF; }
 /* קוד ו-JSON נשארים משמאל לימין, אחרת הסוגריים מתהפכים */
 code, pre, [data-testid="stJson"], [data-testid="stJson"] * { direction: ltr !important; text-align: left !important; }
 </style>
@@ -140,21 +149,35 @@ with st.sidebar:
     service = st.radio("רמת שירות (לטבלת ההזמנה)", [0.90, 0.95, 0.99], index=1,
                        format_func=lambda v: f"{int(v*100)}%", horizontal=True)
     st.button("🗒️ שיחה חדשה", on_click=new_chat, width='stretch')
+    with st.expander("ℹ️ מה הסוכן יודע לעשות"):
+        st.markdown(
+            "**כן:**\n"
+            "- מלאי נוכחי והזמנות פתוחות\n"
+            "- ביקוש יומי ממוצע ופיזור\n"
+            "- מלאי ביטחון, נקודת הזמנה (ROP) וכמות הזמנה (EOQ)\n"
+            "- טיוטת הזמנת רכש, שנרשמת רק אחרי אישור שלכם\n\n"
+            "**לא:**\n"
+            "- תאריכי תפוגה ואצוות\n"
+            "- בחירת ספקים ומחירים\n"
+            "- שליחת הזמנה אמיתית לספק")
     st.caption("הנתונים סינתטיים. ההיסטוריה עד 30.11.2026.")
     st.caption("בשכבה החינמית האפליקציה 'נרדמת' אחרי זמן בלי שימוש; הטעינה הראשונה יכולה לקחת עשרות שניות.")
 
-st.title("סוכן מלאי לציוד רפואי")
-st.caption("שאלו בשפה חופשית על מלאי, נקודות הזמנה וכמויות. כל מספר מגיע מכלי חישוב, ואפשר לראות איזה.")
+st.markdown(
+    '<div class="hero"><h1>🩺 סוכן מלאי לציוד רפואי</h1>'
+    '<p>שאלו בשפה חופשית על מלאי, נקודות הזמנה וכמויות. כל מספר מגיע מכלי חישוב, ואפשר לראות איזה.</p></div>',
+    unsafe_allow_html=True)
 
 tab_chat, tab_order, tab_item, tab_sim, tab_req = st.tabs(
     ["💬 שיחה", "📦 להזמנה היום", "📈 פריט", "🧪 סימולציית 90 יום", "📝 טיוטות שנרשמו"])
 
 # ---------- לשונית שיחה ----------
 with tab_chat:
-    cols = st.columns(len(EXAMPLES))
-    for c, (label, q) in zip(cols, EXAMPLES.items()):
-        if c.button(label, width='stretch', help=q):
-            st.session_state.pending_q = q
+    with st.container(key="examples"):
+        cols = st.columns(len(EXAMPLES))
+        for c, (label, q) in zip(cols, EXAMPLES.items()):
+            if c.button(label, width='stretch', help=q):
+                st.session_state.pending_q = q
 
     for i, msg in enumerate(st.session_state.messages):
         with st.chat_message(msg["role"]):
@@ -285,9 +308,9 @@ with tab_item:
 
     hist = tools.DEMAND[tools.DEMAND.sku == sku].sort_values("date")
     demand_fig = go.Figure()
-    demand_fig.add_bar(x=hist.date, y=hist.qty, name="ביקוש יומי", marker_color="#9db4c0")
+    demand_fig.add_bar(x=hist.date, y=hist.qty, name="ביקוש יומי", marker_color="#99D5CF")
     demand_fig.add_scatter(x=hist.date, y=hist.qty.rolling(7, min_periods=1).mean(),
-                           name="ממוצע נע 7 ימים", line=dict(color="#1f4e79", width=2))
+                           name="ממוצע נע 7 ימים", line=dict(color="#0F766E", width=2))
     demand_fig.update_layout(title="ביקוש היסטורי", height=320, margin=dict(t=40, b=20))
     rtl_fig(demand_fig)
     st.plotly_chart(demand_fig, width='stretch')
@@ -302,10 +325,10 @@ with tab_item:
     if policy["on_order"] > 0:
         forecast_fig.add_scatter(x=days, y=projected_with_order,
                                  name=f"מלאי צפוי כולל ההזמנה הפתוחה ({policy['on_order']}, מגיעה ביום {L})",
-                                 line=dict(color="#1f4e79", width=2))
-        forecast_fig.add_scatter(x=days, y=projected_stock, name="בלי ההזמנה הפתוחה", line=dict(color="#9db4c0", dash="dot"))
+                                 line=dict(color="#0F766E", width=2))
+        forecast_fig.add_scatter(x=days, y=projected_stock, name="בלי ההזמנה הפתוחה", line=dict(color="#99D5CF", dash="dot"))
     else:
-        forecast_fig.add_scatter(x=days, y=projected_stock, name="מלאי צפוי (אין הזמנה פתוחה)", line=dict(color="#1f4e79", width=2))
+        forecast_fig.add_scatter(x=days, y=projected_stock, name="מלאי צפוי (אין הזמנה פתוחה)", line=dict(color="#0F766E", width=2))
     forecast_fig.add_hline(y=policy["reorder_point"], line_dash="dash", line_color="#c0392b",
                            annotation_text=f"נקודת הזמנה (ROP): {policy['reorder_point']}", annotation_position="top left")
     forecast_fig.add_hline(y=policy["safety_stock"], line_dash="dot", line_color="#e67e22",
@@ -360,7 +383,7 @@ with tab_sim:
     ddf = pd.DataFrame(sim_item["daily"])
     fig_sim = go.Figure()
     fig_sim.add_scatter(x=ddf["date"], y=ddf["on_hand"], name="מלאי מדומה (סוף יום)",
-                        line=dict(color="#1f4e79", width=2))
+                        line=dict(color="#0F766E", width=2))
     arr_df = ddf[ddf["arrived"]]
     if not arr_df.empty:
         fig_sim.add_scatter(x=arr_df["date"], y=arr_df["on_hand"], mode="markers",

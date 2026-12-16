@@ -292,7 +292,7 @@ def list_purchase_requests() -> pd.DataFrame:
 
 def _simulate_one(s: str, z: float, service_level: float, days: int = 90) -> dict:
     """מריץ סימולציה יומית של מדיניות (ROP, EOQ) על days הימים האחרונים עבור פריט אחד."""
-    pol = _policy_one(s, z, service_level, days)
+    pol = _compute_item_policy(s, z, service_level, days)
     d = DEMAND[DEMAND.sku == s].sort_values("date")
     end = DEMAND.date.max()
     window = d[d.date > end - pd.Timedelta(days=days)]
