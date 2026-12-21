@@ -62,13 +62,12 @@
   <div class="container is-max-desktop">
     <h2 class="title is-3 has-text-centered">סרטון הדגמה</h2>
     <div class="video-box">
-      <!--
-        כשהסרטון מוכן: מעלים אותו ל-YouTube (אפשר "לא רשום" / Unlisted),
-        מחליפים את VIDEO_ID במזהה הסרטון, ומוחקים את ה-div של video-placeholder.
-        <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="סרטון הדגמה" allowfullscreen></iframe>
-      -->
-      <div class="video-placeholder">🎬 הסרטון יתווסף כאן בקרוב (3–5 דקות: הסוכן פותר משימה מההתחלה ועד הסוף)</div>
+      <video controls preload="metadata" playsinline>
+        <source src="demo.mp4" type="video/mp4">
+        הדפדפן לא מצליח להציג את הסרטון. אפשר <a href="demo.mp4">להוריד אותו כאן</a>.
+      </video>
     </div>
+    <p class="has-text-centered is-size-7 mt-2">כ-5.5 דקות · <a href="demo.mp4" target="_blank">לפתיחה בחלון נפרד</a></p>
   </div>
 </section>
 
